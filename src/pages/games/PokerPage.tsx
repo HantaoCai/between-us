@@ -25,7 +25,7 @@ import {
   type Card,
 } from '../../lib/poker'
 import { usePeerRoom } from '../../lib/PeerRoomContext'
-import { shouldAcceptPokerSnapshot } from '../../lib/pokerSync'
+import { shouldAcceptPokerSnapshot, stuckPokerFix } from '../../lib/pokerSync'
 import { type RoomHandlers, type RoomSession } from '../../lib/peerRoom'
 import { usePeerSessionGuard } from '../../lib/usePeerSessionGuard'
 import { aboutLabel, type NoteAbout } from '../../lib/notes'
@@ -327,6 +327,8 @@ export function PokerPage() {
   const outstandingPullRef = useRef(0)
   /** need-sync 处理期间，发牌/行动广播带上 pull，客人才能强制对齐 */
   const replyPullRef = useRef<number | undefined>(undefined)
+  /** 只有玩家按的「同步」才补发下一手；重连 hello 不自动发牌 */
+  const manualSyncRef = useRef(false)
   whoRef.current = who
   peerWhoRef.current = peerWho
   pubRef.current = pub
@@ -562,14 +564,40 @@ export function PokerPage() {
     return true
   }
 
+  /** 行动权卡在已经不能行动的人，或这一街其实已经结束：先拨正再推 */
+  function healStuckTurn() {
+    const state = pubRef.current
+    if (!state) return
+    const fix = stuckPokerFix(state)
+    if (fix === 'ok') return
+    if (fix === 'pass') {
+      const opp: NoteAbout = state.toAct === 'her' ? 'me' : 'her'
+      applyPublic({
+        ...state,
+        toAct: opp,
+        actedThisStreet: { ...inferActedThisStreet(state), [state.toAct]: true },
+      })
+      return
+    }
+    if (deckRef.current.length === 0 && state.board.length < 5) return
+    applyPublic(
+      fix === 'deal' ? dealNext(state) : runOut(state),
+      holesRef.current,
+    )
+  }
+
   /**
    * 房主推权威状态。
    * force：对方 need-sync / 重连要盘，必须推当前局，不自动发下一手，也不卡 peerWho。
+   * 玩家按的同步例外：双方都确认过下一手、或回合卡死时，要往前走，不能再停在等对方。
    */
   function syncToPeer(opts?: { force?: boolean }) {
     if (!sessionRef.current?.isHost || !pubRef.current) return
     if (!opts?.force && !peerWhoRef.current) return
-    if (!opts?.force && hostEnsureDealIfReady()) return
+    const heal = !opts?.force || manualSyncRef.current
+    if (heal && hostEnsureDealIfReady()) return
+    if (heal) healStuckTurn()
+    if (!pubRef.current) return
     broadcast('state', { sync: true })
   }
 
@@ -1037,24 +1065,28 @@ export function PokerPage() {
       const seen =
         typeof msg.seen === 'number' && Number.isFinite(msg.seen) ? msg.seen : 0
       if (seen > seqGateRef.current.seq) seqGateRef.current.setSeq(seen)
-      const from =
-        msg.who === 'her' || msg.who === 'me' ? msg.who : peerWhoRef.current
+      const me = whoRef.current
+      const claimed =
+        msg.who === 'her' || msg.who === 'me' ? msg.who : null
+      const knownPeer =
+        peerWhoRef.current && peerWhoRef.current !== me
+          ? peerWhoRef.current
+          : null
+      const from: NoteAbout =
+        claimed && claimed !== me
+          ? claimed
+          : (knownPeer ?? (me === 'her' ? 'me' : 'her'))
       const handOk =
         typeof msg.handId !== 'number' || msg.handId === handIdRef.current
       const pull =
         typeof msg.pull === 'number' && msg.pull > 0 ? msg.pull : undefined
       replyPullRef.current = pull
       try {
-        if (
-          handOk &&
-          from &&
-          from !== whoRef.current &&
-          msg.action &&
-          isActKind(msg.action.kind)
-        ) {
+        if (handOk && msg.action && isActKind(msg.action.kind)) {
           hostApplyAction(from, msg.action.kind, msg.action.amount ?? 0)
         }
-        if (handOk && from && from !== whoRef.current && msg.ready) {
+        // 比牌确认不看 handId：客人可能还停在上一手，房主这边已经该发牌
+        if (msg.ready && pubRef.current?.street === 'showdown') {
           hostReadyNext(from)
         }
         // 双方都点过下一手但牌还停在比牌：补发，不要再推这份卡住的盘
@@ -1181,6 +1213,30 @@ export function PokerPage() {
     const timer = window.setInterval(pull, 2500)
     return () => window.clearInterval(timer)
   }, [isHost, spectating, phase, code])
+
+  const readyWaiting =
+    !spectating &&
+    phase === 'play' &&
+    !!pub &&
+    pub.street === 'showdown' &&
+    !!pub.readyNext[who]
+
+  // 已经点过下一手却还停在比牌：持续补确认。只靠一次同步会被旧牌面盖回「等对方」。
+  useEffect(() => {
+    if (!readyWaiting) return
+    const nudge = () => {
+      const session = sessionRef.current
+      if (!session?.conn?.open) return
+      if (session.isHost) {
+        hostEnsureDealIfReady()
+        return
+      }
+      sendNeedSync()
+    }
+    nudge()
+    const timer = window.setInterval(nudge, 2000)
+    return () => window.clearInterval(timer)
+  }, [readyWaiting])
 
   function pokerHandlers() {
     return {
@@ -1409,7 +1465,12 @@ export function PokerPage() {
 
   function syncState(): boolean {
     if (!requirePeerOpenForSync(() => !!sessionRef.current?.conn?.open, setError)) return false
-    onWake()
+    manualSyncRef.current = true
+    try {
+      onWake()
+    } finally {
+      manualSyncRef.current = false
+    }
     return true
   }
 
