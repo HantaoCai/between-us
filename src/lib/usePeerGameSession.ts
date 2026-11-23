@@ -109,26 +109,28 @@ export function usePeerGameSession(opts: {
   const bindSession = useCallback(
     (
       session: RoomSession,
-      role: 'host' | 'joiner',
       kickOpen: boolean,
       source: PeerGameBindSource,
     ) => {
       const o = optsRef.current
+      // 中继席位才是权威。刷新抢房时 create/join 的意图可能和实际 host/guest 相反，
+      // 若仍按意图当房主，一边只改本地、一边拒收牌面，双方都会停在等对方。
+      const seated: 'host' | 'joiner' = session.isHost ? 'host' : 'joiner'
       o.sessionRef.current = session
       o.room.attachSession(session, { who: o.whoRef.current })
       o.room.bindHandlers(wrapHandlers(o.makeHandlers()))
-      o.isHostRef.current = role === 'host'
-      o.setIsHost(role === 'host')
+      o.isHostRef.current = seated === 'host'
+      o.setIsHost(seated === 'host')
       o.codeRef.current = session.code
       o.setCode(session.code)
       savePlayPeerRoom({
         game: o.game,
         code: session.code,
-        role,
+        role: seated,
         who: o.whoRef.current,
         mode: isSoloPlay({ code: session.code, session }) ? 'solo' : 'peer',
       })
-      o.afterBind({ session, role, source })
+      o.afterBind({ session, role: seated, source })
       if (kickOpen && session.conn?.open) o.onRoomOpen()
     },
     [wrapHandlers],
@@ -144,7 +146,7 @@ export function usePeerGameSession(opts: {
       if (existingCode) {
         const live = await adoptParkedSession(existingCode, true, handlers)
         if (live) {
-          bindSession(live, 'host', true, 'create')
+          bindSession(live, true, 'create')
           return
         }
       }
@@ -155,7 +157,7 @@ export function usePeerGameSession(opts: {
         handlers,
         existingCode ? { code: existingCode } : undefined,
       )
-      bindSession(session, 'host', false, 'create')
+      bindSession(session, false, 'create')
     } catch (e) {
       if (o.onConnectFail) {
         o.onConnectFail('create', e, { code: existingCode })
@@ -177,14 +179,14 @@ export function usePeerGameSession(opts: {
       const handlers = wrapHandlers(o.makeHandlers())
       const live = await adoptParkedSession(roomCode, false, handlers)
       if (live) {
-        bindSession(live, 'joiner', true, 'join')
+        bindSession(live, true, 'join')
         return
       }
       o.sessionRef.current?.destroy()
       o.sessionRef.current = null
       await releaseParkedRoom(roomCode)
       const session = await joinPeerRoom(roomCode, handlers)
-      bindSession(session, 'joiner', false, 'join')
+      bindSession(session, false, 'join')
     } catch (e) {
       if (o.onConnectFail) {
         o.onConnectFail('join', e, { code: roomCode })
@@ -218,7 +220,7 @@ export function usePeerGameSession(opts: {
     o.setWho(playerWho)
     o.peerWhoRef.current = botWho
     o.setPeerWho(botWho)
-    bindSession(session, 'host', true, 'solo')
+    bindSession(session, true, 'solo')
     o.setBusy(false)
   }, [bindSession])
 

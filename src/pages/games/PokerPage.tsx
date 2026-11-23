@@ -25,6 +25,7 @@ import {
   type Card,
 } from '../../lib/poker'
 import { usePeerRoom } from '../../lib/PeerRoomContext'
+import { shouldAcceptPokerSnapshot } from '../../lib/pokerSync'
 import { type RoomHandlers, type RoomSession } from '../../lib/peerRoom'
 import { usePeerSessionGuard } from '../../lib/usePeerSessionGuard'
 import { aboutLabel, type NoteAbout } from '../../lib/notes'
@@ -206,9 +207,22 @@ function actionClosed(state: PublicState): boolean {
   return false
 }
 
+type ActKind = 'fold' | 'check' | 'call' | 'raise'
+
 type Msg =
   | { type: 'hello'; who: NoteAbout }
-  | { type: 'need-sync' }
+  | {
+      type: 'need-sync'
+      /** 客人已见过的 seq。房主先把水位抬过它再推，避免同步包被当成旧包丢掉 */
+      seen?: number
+      handId?: number
+      /** 这一轮要盘的编号；客人只强制收下编号相同的权威包 */
+      pull?: number
+      who?: NoteAbout
+      /** 客人已经点过下一手，房主状态里可能还没有 */
+      ready?: boolean
+      action?: { kind: ActKind; amount?: number }
+    }
   | {
       type: 'deal' | 'state'
       seq?: number
@@ -217,10 +231,15 @@ type Msg =
       holes?: Record<NoteAbout, Card[]>
       /** 重连/补同步：加入方必须收下，不能因本地 seq 更高拒收 */
       sync?: boolean
+      pull?: number
     }
-  | { type: 'action'; who: NoteAbout; kind: 'fold' | 'check' | 'call' | 'raise'; amount?: number }
+  | { type: 'action'; who: NoteAbout; kind: ActKind; amount?: number }
   | { type: 'show-hole'; who: NoteAbout }
   | { type: 'ready-next'; who: NoteAbout }
+
+function isActKind(kind: unknown): kind is ActKind {
+  return kind === 'fold' || kind === 'check' || kind === 'call' || kind === 'raise'
+}
 
 const STREET_LABEL: Record<Street, string> = {
   preflop: '翻前',
@@ -296,6 +315,18 @@ export function PokerPage() {
   const actLockedRef = useRef(false)
   const actUnlockTimerRef = useRef<number | null>(null)
   const actPendingRef = useRef(false)
+  /** 客人点过的下一手；房主回包没带上时要补发，不能被同步清掉 */
+  const readyHandRef = useRef<number | null>(null)
+  /** 客人已发出、还没被权威牌面消化的行动 */
+  const pendingActRef = useRef<{
+    handId: number
+    kind: ActKind
+    amount: number
+  } | null>(null)
+  const pullSeqRef = useRef(0)
+  const outstandingPullRef = useRef(0)
+  /** need-sync 处理期间，发牌/行动广播带上 pull，客人才能强制对齐 */
+  const replyPullRef = useRef<number | undefined>(undefined)
   whoRef.current = who
   peerWhoRef.current = peerWho
   pubRef.current = pub
@@ -403,6 +434,51 @@ export function PokerPage() {
     sessionRef.current?.sendReliable({ type: 'hello', who: whoRef.current })
   }
 
+  /** 本机「是不是房主」跟中继席位对齐。刷新后 create/join 意图可能和席位相反。 */
+  function syncSeat(): boolean {
+    const session = sessionRef.current
+    const host = !!session?.isHost && !session.isSpectator
+    if (isHostRef.current !== host) {
+      isHostRef.current = host
+      setIsHost(host)
+      if (pubRef.current && codeRef.current) persistHand()
+    }
+    return host
+  }
+
+  /** 比牌界面已经是「等对方确认」时，也要把这手确认补发出去 */
+  function weAreReady(): boolean {
+    const pub = pubRef.current
+    if (!pub || pub.street !== 'showdown') return false
+    return (
+      readyHandRef.current === handIdRef.current ||
+      !!pub.readyNext[whoRef.current]
+    )
+  }
+
+  function sendNeedSync() {
+    const session = sessionRef.current
+    if (!session || session.isHost) return
+    const pull = pullSeqRef.current + 1
+    pullSeqRef.current = pull
+    outstandingPullRef.current = pull
+    const pending = pendingActRef.current
+    const handId = handIdRef.current
+    const ready = weAreReady()
+    session.sendReliable({
+      type: 'need-sync',
+      seen: seqGateRef.current.seen,
+      handId,
+      pull,
+      who: whoRef.current,
+      ready,
+      action:
+        pending && pending.handId === handId
+          ? { kind: pending.kind, amount: pending.amount }
+          : undefined,
+    })
+  }
+
   function persistHand() {
     const state = pubRef.current
     const roomCode = codeRef.current
@@ -451,13 +527,14 @@ export function PokerPage() {
    */
   function broadcast(
     kind: 'deal' | 'state' = 'state',
-    opts?: { sync?: boolean },
+    opts?: { sync?: boolean; pull?: number },
   ) {
     const state = pubRef.current
     const session = sessionRef.current
     if (!state || !session?.isHost) return
     const seq = seqGateRef.current.next()
-    const forceSync = !!opts?.sync
+    const pull = opts?.pull ?? replyPullRef.current
+    const forceSync = !!opts?.sync || (typeof pull === 'number' && pull > 0)
     const msg: Msg = {
       type: kind,
       seq,
@@ -465,6 +542,7 @@ export function PokerPage() {
       public: state,
       holes: holesForPeer(),
       sync: forceSync ? true : undefined,
+      pull: typeof pull === 'number' && pull > 0 ? pull : undefined,
     }
     session.sendReliable(msg)
     persistHand()
@@ -497,13 +575,13 @@ export function PokerPage() {
 
   const linkSync = createLinkSync({
     hello,
-    isHost: () => !!sessionRef.current?.isHost,
+    isHost: () => syncSeat(),
     peerKnown: () => !!peerWhoRef.current,
     // 对方切后台回来：强制推当前局（含期间本方已走的操作）
     hostPush: () => syncToPeer({ force: true }),
+    // 不要把 seen 清零。清零后，sendReliable 迟到的旧牌面会盖掉新局，双方各等各的。
     joinerPull: () => {
-      seqGateRef.current.resetSeen()
-      sessionRef.current?.sendReliable({ type: 'need-sync' })
+      sendNeedSync()
     },
     getSession: () => sessionRef.current,
     onClearError: () => setError(''),
@@ -589,6 +667,8 @@ export function PokerPage() {
     // 有人破产则不能再开一手（除非整局重开）
     if (!resetStacks && matchWinner(stacks)) return
     handIdRef.current += 1
+    readyHandRef.current = null
+    pendingActRef.current = null
 
     const sb = button
     const bb: NoteAbout = button === 'her' ? 'me' : 'her'
@@ -774,8 +854,14 @@ export function PokerPage() {
     amount = 0,
   ) {
     const state = pubRef.current
-    if (!state || state.street === 'showdown' || state.folded) return
-    if (state.toAct !== whoAct) return
+    if (!state || state.street === 'showdown' || state.folded) {
+      if (state) broadcast()
+      return
+    }
+    if (state.toAct !== whoAct) {
+      broadcast()
+      return
+    }
 
     let next: PublicState = {
       ...state,
@@ -827,7 +913,10 @@ export function PokerPage() {
     const facingAllIn = toCall > 0 && next.stacks[opp] <= 0
 
     if (kind === 'check') {
-      if (toCall > 0) return
+      if (toCall > 0) {
+        broadcast()
+        return
+      }
     } else if (kind === 'call') {
       const pay = Math.min(toCall, stackLeft)
       next.stacks[whoAct] -= pay
@@ -837,8 +926,10 @@ export function PokerPage() {
       if (facingAllIn) next.heroCallBy = whoAct
     } else if (kind === 'raise') {
       // 每人每街只能加注一次；对方加注后这边仍可再加一次
-      if (next.raisedThisStreet[whoAct]) return
-      if (stackLeft <= 0) return
+      if (next.raisedThisStreet[whoAct] || stackLeft <= 0) {
+        broadcast()
+        return
+      }
       const minAdd = Math.min(stackLeft, toCall + BIG_BLIND)
       let pay = Math.floor(amount)
       if (!Number.isFinite(pay) || pay <= 0) pay = minAdd
@@ -846,7 +937,10 @@ export function PokerPage() {
       // 必须超过对方当前注额，否则只是跟注
       if (pay <= toCall && pay < stackLeft) {
         pay = Math.min(stackLeft, toCall + BIG_BLIND)
-        if (pay <= toCall) return
+        if (pay <= toCall) {
+          broadcast()
+          return
+        }
       }
       pay = Math.min(pay, stackLeft)
       next.stacks[whoAct] -= pay
@@ -911,6 +1005,7 @@ export function PokerPage() {
   function onData(raw: unknown) {
     const msg = raw as Msg
     if (!msg || typeof msg !== 'object' || !('type' in msg)) return
+    syncSeat()
 
     if (msg.type === 'hello') {
       setError('')
@@ -933,53 +1028,113 @@ export function PokerPage() {
         // 对方刚 hello：按补同步推，避免 ensureDeal 在重连瞬间误发下一手
         syncToPeer({ force: true })
       } else {
-        seqGateRef.current.resetSeen()
-        sessionRef.current?.sendReliable({ type: 'need-sync' })
+        sendNeedSync()
       }
       return
     }
     if (msg.type === 'need-sync') {
-      // 重连方要盘：强制推当前局，勿因 peerWho 空或 ensureDeal 发下一手而推空
-      if (sessionRef.current?.isHost) syncToPeer({ force: true })
+      if (!sessionRef.current?.isHost) return
+      const seen =
+        typeof msg.seen === 'number' && Number.isFinite(msg.seen) ? msg.seen : 0
+      if (seen > seqGateRef.current.seq) seqGateRef.current.setSeq(seen)
+      const from =
+        msg.who === 'her' || msg.who === 'me' ? msg.who : peerWhoRef.current
+      const handOk =
+        typeof msg.handId !== 'number' || msg.handId === handIdRef.current
+      const pull =
+        typeof msg.pull === 'number' && msg.pull > 0 ? msg.pull : undefined
+      replyPullRef.current = pull
+      try {
+        if (
+          handOk &&
+          from &&
+          from !== whoRef.current &&
+          msg.action &&
+          isActKind(msg.action.kind)
+        ) {
+          hostApplyAction(from, msg.action.kind, msg.action.amount ?? 0)
+        }
+        if (handOk && from && from !== whoRef.current && msg.ready) {
+          hostReadyNext(from)
+        }
+        // 双方都点过下一手但牌还停在比牌：补发，不要再推这份卡住的盘
+        if (hostEnsureDealIfReady()) return
+        broadcast('state', { sync: true, pull })
+      } finally {
+        replyPullRef.current = undefined
+      }
       return
     }
     if (msg.type === 'deal' || msg.type === 'state') {
       if (sessionRef.current?.isHost) return
       const gate = seqGateRef.current
-      if (msg.sync) {
-        // 强制同步：新手牌优先；同一手才用 seq 挡迟到旧包
-        const msgHand =
-          typeof msg.handId === 'number' && Number.isFinite(msg.handId)
-            ? msg.handId
-            : null
-        if (msgHand != null && msgHand < handIdRef.current) return
-        const sameHand = msgHand == null || msgHand === handIdRef.current
-        if (
-          sameHand &&
-          typeof msg.seq === 'number' &&
-          Number.isFinite(msg.seq) &&
-          msg.seq <= gate.seen
-        ) {
-          return
-        }
-        gate.adopt(msg.seq)
-      } else if (!gate.take(msg.seq)) {
+      const msgHand =
+        typeof msg.handId === 'number' && Number.isFinite(msg.handId)
+          ? msg.handId
+          : null
+      const msgSeq =
+        typeof msg.seq === 'number' && Number.isFinite(msg.seq) ? msg.seq : null
+      const forcePull =
+        !!msg.sync &&
+        typeof msg.pull === 'number' &&
+        msg.pull > 0 &&
+        msg.pull === outstandingPullRef.current
+      if (
+        shouldAcceptPokerSnapshot({
+          sync: !!msg.sync,
+          forcePull,
+          msgHand,
+          handId: handIdRef.current,
+          msgSeq,
+          seen: gate.seen,
+        }) === 'drop'
+      ) {
         return
       }
+      if (msg.sync || forcePull) gate.adopt(msg.seq)
+      else if (!gate.take(msg.seq)) return
+      if (forcePull) outstandingPullRef.current = 0
+      const wasReady =
+        (msgHand == null || msgHand === handIdRef.current) && weAreReady()
       let newHand = false
       if (typeof msg.handId === 'number') {
-        if (!msg.sync && msg.handId < handIdRef.current) return
-        newHand =
-          msg.type === 'deal' || msg.handId !== handIdRef.current
+        newHand = msg.type === 'deal' || msg.handId !== handIdRef.current
         if (newHand) {
           holesRef.current = { her: [], me: [] }
           setPeerHole([])
           setShowAll(false)
+          readyHandRef.current = null
+          pendingActRef.current = null
         }
         handIdRef.current = msg.handId
       }
       applyPublic(msg.public, msg.holes)
+      const pending = pendingActRef.current
+      if (
+        pending &&
+        (pending.handId !== handIdRef.current ||
+          msg.public.street === 'showdown' ||
+          msg.public.toAct !== whoRef.current ||
+          forcePull)
+      ) {
+        pendingActRef.current = null
+      }
       actPendingRef.current = false
+      if (
+        wasReady &&
+        !newHand &&
+        msg.public.street === 'showdown' &&
+        !inferReadyNext(msg.public)[whoRef.current]
+      ) {
+        const me = whoRef.current
+        readyHandRef.current = handIdRef.current
+        applyPublic({
+          ...msg.public,
+          readyNext: { ...inferReadyNext(msg.public), [me]: true },
+        })
+        sessionRef.current?.sendReliable({ type: 'ready-next', who: me })
+      }
+      if (msg.public.street !== 'showdown') readyHandRef.current = null
       if (newHand && msg.public.street !== 'showdown') {
         lockActionsBriefly()
       }
@@ -998,11 +1153,13 @@ export function PokerPage() {
     }
     if (msg.type === 'ready-next' && sessionRef.current?.isHost) {
       hostReadyNext(msg.who)
+      // 双方都已确认但上一手 deal 丢了：补发，避免停在「等对方确认」
+      hostEnsureDealIfReady()
     }
   }
 
   useEffect(() => {
-    if (!isHost || !peerWho || phase !== 'wait') return
+    if (!sessionRef.current?.isHost || !peerWho || phase !== 'wait') return
     if (pubRef.current) {
       syncToPeer()
       setPhase('play')
@@ -1017,9 +1174,8 @@ export function PokerPage() {
     if (isHost || spectating || phase !== 'wait' || !code) return
     const pull = () => {
       if (!sessionRef.current?.conn?.open) return
-      seqGateRef.current.resetSeen()
       hello()
-      sessionRef.current.sendReliable({ type: 'need-sync' })
+      sendNeedSync()
     }
     pull()
     const timer = window.setInterval(pull, 2500)
@@ -1045,6 +1201,7 @@ export function PokerPage() {
     room.bindHandlers(peer.wrapHandlers(pokerHandlers()))
     setError('')
     resetReenter()
+    syncSeat()
     if (isHostRef.current) {
       if (pubRef.current) {
         syncToPeer({ force: true })
@@ -1059,11 +1216,10 @@ export function PokerPage() {
       hello()
       return
     }
-    // 客人：丢掉可能过期的本地手牌水位，向房主要权威局
+    // 客人：向房主要权威局。不要清 seen，迟到的旧包会把新局盖回去。
     if (!pubRef.current) setPhase('wait')
-    seqGateRef.current.resetSeen()
     hello()
-    sessionRef.current?.sendReliable({ type: 'need-sync' })
+    sendNeedSync()
   }
 
   /** 重进同一房间、尚无手牌时，从存档恢复（对应原 resume / adoptLive / solo 路径） */
@@ -1105,16 +1261,22 @@ export function PokerPage() {
     },
   }
 
-  function act(kind: 'fold' | 'check' | 'call' | 'raise', chips = 0) {
+  function act(kind: ActKind, chips = 0) {
     if (spectatingRef.current) return
     if (actLockedRef.current || actPendingRef.current) return
     if (!pub || pub.toAct !== who || pub.street === 'showdown') return
     setError('')
+    const host = syncSeat()
     actPendingRef.current = true
-    if (isHost) {
+    if (host) {
       hostApplyAction(who, kind, chips)
       actPendingRef.current = false
     } else {
+      pendingActRef.current = {
+        handId: handIdRef.current,
+        kind,
+        amount: chips,
+      }
       sessionRef.current?.sendReliable({
         type: 'action',
         who,
@@ -1127,7 +1289,9 @@ export function PokerPage() {
   function readyForNext() {
     if (spectatingRef.current) return
     if (!pub || pub.street !== 'showdown' || pub.readyNext[who]) return
-    if (isHost) {
+    readyHandRef.current = handIdRef.current
+    const host = syncSeat()
+    if (host) {
       hostReadyNext(who)
       return
     }
