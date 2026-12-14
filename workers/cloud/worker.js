@@ -421,6 +421,12 @@ function pickRoomRole(live) {
 
 /** 意外断线后延迟通知对端：切后台常会断 WS，宽限内重连则对方无感 */
 const PEER_LEFT_NOTIFY_GRACE_MS = 15000
+/**
+ * 最后一人意外断线后，目录里先留着房间这么久。
+ * 房主去微信发链接时浏览器切后台常掉 WS，立刻摘掉的话对方点开大厅看不到房间。
+ */
+const ROOM_DIR_GRACE_MS = 120_000
+const ROOM_DIR_GRACE_KEY = 'dirGraceUntil'
 
 export class RoomBroker {
   constructor(ctx, env) {
@@ -465,6 +471,7 @@ export class RoomBroker {
     await this.ctx.storage.delete(ROOM_CODE_KEY)
     await this.ctx.storage.delete(ROOM_GAME_KEY)
     await this.ctx.storage.delete(ROOM_ALLOW_SPEC_KEY)
+    await this.ctx.storage.delete(ROOM_DIR_GRACE_KEY)
     try {
       await this.ctx.storage.deleteAlarm()
     } catch {
@@ -588,7 +595,37 @@ export class RoomBroker {
   }
 
   async alarm() {
-    await this.dissolve('alarm')
+    const now = Date.now()
+    const openedAt = Number((await this.ctx.storage.get(ROOM_OPENED_KEY)) || 0)
+    if (!openedAt || now - openedAt >= ROOM_TTL_MS) {
+      await this.dissolve('alarm')
+      return
+    }
+    const graceUntil = Number((await this.ctx.storage.get(ROOM_DIR_GRACE_KEY)) || 0)
+    if (graceUntil) {
+      if (now < graceUntil) {
+        await this.ctx.storage.setAlarm(Math.min(graceUntil, openedAt + ROOM_TTL_MS))
+        return
+      }
+      await this.ctx.storage.delete(ROOM_DIR_GRACE_KEY)
+      if (countOpenPeers(this.ctx.getWebSockets()) === 0) {
+        const left = await this.publishLeavePresence(null, '', '', {
+          reason: 'grace-expired',
+        })
+        console.log(
+          JSON.stringify({
+            tag: 'peer-room',
+            event: 'leave',
+            code: left.code,
+            peers: left.peers,
+            reason: 'grace-expired',
+          }),
+        )
+        return
+      }
+    }
+    // 宽限期内有人回来（或旁观续上）：恢复 24h 到期
+    await this.ctx.storage.setAlarm(openedAt + ROOM_TTL_MS)
   }
 
   async fetch(request) {
@@ -637,12 +674,20 @@ export class RoomBroker {
     // 重连带 ?role=host|guest：优先顶掉同角色旧连接，避免一人占两席（目录「已满」）。
     // 旧逻辑在「将沦为 spectator」时总先踢 guest，房主重连会误踢真人客人。
     let resumeRole = ''
+    let cid = ''
     try {
       const u = new URL(request.url)
       const raw = String(u.searchParams.get('role') || '')
       if (raw === 'host' || raw === 'guest' || raw === 'spectator') resumeRole = raw
+      cid = String(u.searchParams.get('cid') || '').slice(0, 40)
     } catch {
       resumeRole = ''
+    }
+    /** 同角色旧连接是不是本人留下的；不同 cid 说明席位已被别人坐了，不能顶 */
+    const ownSeat = (ws) => {
+      if (!cid) return true
+      const att = socketAttachment(ws)
+      return !att || !att.cid || att.cid === cid
     }
     let seats = live.slice()
     let role = pickRoomRole(seats)
@@ -659,7 +704,9 @@ export class RoomBroker {
       role = pickRoomRole(seats)
     }
     if (resumeRole === 'host' || resumeRole === 'guest') {
-      const same = seats.find((ws) => socketRole(ws) === resumeRole)
+      const same = seats.find(
+        (ws) => socketRole(ws) === resumeRole && ownSeat(ws),
+      )
       if (same) kickSeat(same)
       // 原席位空着就还给他：客人弱网重连时房主恰好也掉了，别把客人升成房主。
       // 否则房主回来按 role=host 又把他顶掉，对局权威（牌堆等）也会错位。
@@ -671,7 +718,8 @@ export class RoomBroker {
     if (role === 'spectator' && !allowSpectators) {
       const oldSame =
         resumeRole === 'host' || resumeRole === 'guest'
-          ? seats.find((ws) => socketRole(ws) === resumeRole)
+          ? seats.find((ws) => socketRole(ws) === resumeRole && ownSeat(ws)) ||
+            seats.find((ws) => socketRole(ws) === resumeRole)
           : null
       const oldHost = seats.find((ws) => socketRole(ws) === 'host')
       const oldGuest = seats.find((ws) => socketRole(ws) === 'guest')
@@ -740,7 +788,12 @@ export class RoomBroker {
       }
     }
     try {
-      server.serializeAttachment({ role, code })
+      server.serializeAttachment(cid ? { role, code, cid } : { role, code })
+    } catch {
+      /* ignore */
+    }
+    try {
+      await this.ctx.storage.delete(ROOM_DIR_GRACE_KEY)
     } catch {
       /* ignore */
     }
@@ -903,6 +956,28 @@ export class RoomBroker {
       })
     } catch {
       /* ignore */
+    }
+
+    // 最后一人意外断线：目录先留着，宽限到期仍没人回来再摘（alarm 收尾）
+    if (countOpenPeers(this.ctx.getWebSockets(), ws) === 0) {
+      const graceUntil = Date.now() + ROOM_DIR_GRACE_MS
+      try {
+        await this.ctx.storage.put(ROOM_DIR_GRACE_KEY, graceUntil)
+        await this.ctx.storage.setAlarm(graceUntil)
+        console.log(
+          JSON.stringify({
+            tag: 'peer-room',
+            event: 'leave-grace',
+            code,
+            role,
+            closeCode: codeNum,
+            reason: String(reason || ''),
+          }),
+        )
+        return
+      } catch {
+        /* 存不了宽限就按原逻辑立刻摘 */
+      }
     }
 
     // 目录立刻更新；对端延迟 __peer-left（切后台闪断时宽限内重连可取消）

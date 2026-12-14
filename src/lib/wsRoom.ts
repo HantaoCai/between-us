@@ -23,6 +23,9 @@ const PONG_TIMEOUT_MS = 10000
 /** 主动探测等 pong 的时长 */
 const PROBE_MS = 3000
 
+/** 本页标识：中继重连时只顶掉自己留下的旧连接，不误踢已坐进同席位的另一个人 */
+const CLIENT_ID = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+
 function isWireControl(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object' || !('type' in raw)) return false
   const t = (raw as { type: string }).type
@@ -58,6 +61,7 @@ function roomWsUrl(
   // 仅空房开房时生效；默认不允许旁观
   if (options?.allowSpectators) u.searchParams.set('allowSpectators', '1')
   else u.searchParams.set('allowSpectators', '0')
+  u.searchParams.set('cid', CLIENT_ID)
   if (
     options?.resumeRole === 'host' ||
     options?.resumeRole === 'guest' ||
