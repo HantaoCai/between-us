@@ -661,6 +661,11 @@ export class RoomBroker {
     if (resumeRole === 'host' || resumeRole === 'guest') {
       const same = seats.find((ws) => socketRole(ws) === resumeRole)
       if (same) kickSeat(same)
+      // 原席位空着就还给他：客人弱网重连时房主恰好也掉了，别把客人升成房主。
+      // 否则房主回来按 role=host 又把他顶掉，对局权威（牌堆等）也会错位。
+      if (role !== 'spectator' && !seats.some((ws) => socketRole(ws) === resumeRole)) {
+        role = resumeRole
+      }
     }
     // 仍无席位且不允许旁观：再顶掉一席，把新连接收成 host/guest
     if (role === 'spectator' && !allowSpectators) {

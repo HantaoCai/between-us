@@ -221,7 +221,7 @@ type Msg =
       who?: NoteAbout
       /** 客人已经点过下一手，房主状态里可能还没有 */
       ready?: boolean
-      action?: { kind: ActKind; amount?: number }
+      action?: { kind: ActKind; amount?: number; id?: string }
     }
   | {
       type: 'deal' | 'state'
@@ -233,7 +233,15 @@ type Msg =
       sync?: boolean
       pull?: number
     }
-  | { type: 'action'; who: NoteAbout; kind: ActKind; amount?: number }
+  | {
+      type: 'action'
+      who: NoteAbout
+      kind: ActKind
+      amount?: number
+      /** 同一次行动的重发共用 id，房主只执行一次 */
+      id?: string
+      handId?: number
+    }
   | { type: 'show-hole'; who: NoteAbout }
   | { type: 'ready-next'; who: NoteAbout }
 
@@ -322,7 +330,10 @@ export function PokerPage() {
     handId: number
     kind: ActKind
     amount: number
+    id: string
   } | null>(null)
+  /** 房主已执行过的客人行动 id；sendReliable 连发和 need-sync 补发都会重复送达 */
+  const doneActIdsRef = useRef<Set<string>>(new Set())
   const pullSeqRef = useRef(0)
   const outstandingPullRef = useRef(0)
   /** need-sync 处理期间，发牌/行动广播带上 pull，客人才能强制对齐 */
@@ -476,7 +487,7 @@ export function PokerPage() {
       ready,
       action:
         pending && pending.handId === handId
-          ? { kind: pending.kind, amount: pending.amount }
+          ? { kind: pending.kind, amount: pending.amount, id: pending.id }
           : undefined,
     })
   }
@@ -579,7 +590,6 @@ export function PokerPage() {
       })
       return
     }
-    if (deckRef.current.length === 0 && state.board.length < 5) return
     applyPublic(
       fix === 'deal' ? dealNext(state) : runOut(state),
       holesRef.current,
@@ -697,6 +707,7 @@ export function PokerPage() {
     handIdRef.current += 1
     readyHandRef.current = null
     pendingActRef.current = null
+    doneActIdsRef.current.clear()
 
     const sb = button
     const bb: NoteAbout = button === 'her' ? 'me' : 'her'
@@ -739,7 +750,22 @@ export function PokerPage() {
     setPhase('play')
   }
 
+  /**
+   * 牌堆只在房主本机。断线后席位换过、或存档没带牌堆时为空，
+   * 用整副牌减去已知底牌和公共牌补一副，免得 pop 出 undefined 卡死这一手。
+   */
+  function ensureDeck(state: PublicState) {
+    const need = Math.max(0, 5 - state.board.length)
+    if (deckRef.current.length >= need) return
+    const holes = holesRef.current
+    const used = new Set(
+      [...holes.her, ...holes.me, ...state.board].map((c) => formatCard(c)),
+    )
+    deckRef.current = freshDeck().filter((c) => !used.has(formatCard(c)))
+  }
+
   function dealNext(state: PublicState): PublicState {
+    ensureDeck(state)
     const deck = deckRef.current
     const toAct: NoteAbout = state.button === 'her' ? 'me' : 'her'
     const fresh = {
@@ -984,6 +1010,29 @@ export function PokerPage() {
     broadcast()
   }
 
+  /** 客人发来的行动：同一 id 只执行一次，旧手牌的迟到包直接回当前局 */
+  function hostApplyGuestAction(
+    whoAct: NoteAbout,
+    kind: ActKind,
+    amount: number,
+    id: unknown,
+    handId?: unknown,
+  ) {
+    if (typeof handId === 'number' && handId !== handIdRef.current) {
+      broadcast()
+      return
+    }
+    if (typeof id === 'string' && id) {
+      const done = doneActIdsRef.current
+      if (done.has(id)) {
+        broadcast()
+        return
+      }
+      done.add(id)
+    }
+    hostApplyAction(whoAct, kind, amount)
+  }
+
   function hostShowHole(whoShow: NoteAbout) {
     const state = pubRef.current
     if (!state || state.street !== 'showdown') return
@@ -1083,7 +1132,12 @@ export function PokerPage() {
       replyPullRef.current = pull
       try {
         if (handOk && msg.action && isActKind(msg.action.kind)) {
-          hostApplyAction(from, msg.action.kind, msg.action.amount ?? 0)
+          hostApplyGuestAction(
+            from,
+            msg.action.kind,
+            msg.action.amount ?? 0,
+            msg.action.id,
+          )
         }
         // 比牌确认不看 handId：客人可能还停在上一手，房主这边已经该发牌
         if (msg.ready && pubRef.current?.street === 'showdown') {
@@ -1176,7 +1230,14 @@ export function PokerPage() {
       return
     }
     if (msg.type === 'action' && sessionRef.current?.isHost) {
-      hostApplyAction(msg.who, msg.kind, msg.amount)
+      if (!isActKind(msg.kind)) return
+      hostApplyGuestAction(
+        msg.who,
+        msg.kind,
+        msg.amount ?? 0,
+        msg.id,
+        msg.handId,
+      )
       return
     }
     if (msg.type === 'show-hole' && sessionRef.current?.isHost) {
@@ -1328,16 +1389,20 @@ export function PokerPage() {
       hostApplyAction(who, kind, chips)
       actPendingRef.current = false
     } else {
+      const id = `${handIdRef.current}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
       pendingActRef.current = {
         handId: handIdRef.current,
         kind,
         amount: chips,
+        id,
       }
       sessionRef.current?.sendReliable({
         type: 'action',
         who,
         kind,
         amount: chips,
+        id,
+        handId: handIdRef.current,
       })
     }
   }
@@ -1464,6 +1529,8 @@ export function PokerPage() {
   const inPlay = phase === 'play' && !!pub
 
   function syncState(): boolean {
+    // 弱网后链路可能半开：发出去的同步包对方收不到。探测不通会自动重连，连上再补同步。
+    sessionRef.current?.probe?.()
     if (!requirePeerOpenForSync(() => !!sessionRef.current?.conn?.open, setError)) return false
     manualSyncRef.current = true
     try {

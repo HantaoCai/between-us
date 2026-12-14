@@ -18,6 +18,10 @@ type WirePing = { type: '__ping' } | { type: '__pong' }
 
 const PING_MS = 8000
 const RECONNECT_MS = 1200
+/** ping 发出后这么久一个包都没收到（中继每次 ping 都回 pong），视为半开连接 */
+const PONG_TIMEOUT_MS = 10000
+/** 主动探测等 pong 的时长 */
+const PROBE_MS = 3000
 
 function isWireControl(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object' || !('type' in raw)) return false
@@ -164,6 +168,10 @@ export async function connectWsRoom(
   let reconnectTimer = 0
   let everOpened = false
   let sessionRef: RoomSession | null = null
+  let lastRxAt = 0
+  /** 最早一个还没等到回包的 ping；按它算超时，后台节流拉长 ping 间隔也不会误判 */
+  let awaitingSince = 0
+  let probeTimer = 0
 
   const link = {
     open: false,
@@ -192,16 +200,76 @@ export async function connectWsRoom(
     }
   }
 
+  function sendPing(): boolean {
+    if (!sock.ws || sock.ws.readyState !== WebSocket.OPEN) return false
+    try {
+      sock.ws.send(JSON.stringify({ type: '__ping' } satisfies WirePing))
+      if (!awaitingSince || lastRxAt >= awaitingSince) awaitingSince = Date.now()
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  function pongOverdue(): boolean {
+    return (
+      awaitingSince > 0 &&
+      lastRxAt < awaitingSince &&
+      Date.now() - awaitingSince >= PONG_TIMEOUT_MS
+    )
+  }
+
+  /** 半开连接：readyState 仍是 OPEN 但收发都不通。不等浏览器自己发现，直接换一条 */
+  function dropStaleSocket(reason: string) {
+    const socket = sock.ws
+    if (!socket || intentional || destroyed) return
+    peerLog('WS 链路无回包，重连', { code, reason, idle: Date.now() - lastRxAt })
+    clearPing()
+    if (probeTimer) {
+      window.clearTimeout(probeTimer)
+      probeTimer = 0
+    }
+    link.open = false
+    awaitingSince = 0
+    try {
+      socket.close()
+    } catch {
+      /* ignore */
+    }
+    scheduleReconnect()
+  }
+
   function startPing() {
     clearPing()
     pingTimer = window.setInterval(() => {
       if (!sock.ws || sock.ws.readyState !== WebSocket.OPEN) return
-      try {
-        sock.ws.send(JSON.stringify({ type: '__ping' } satisfies WirePing))
-      } catch {
-        /* ignore */
+      if (everOpened && pongOverdue()) {
+        dropStaleSocket('ping')
+        return
       }
+      sendPing()
     }, PING_MS)
+  }
+
+  function probe() {
+    if (intentional || destroyed || probeTimer) return
+    if (!sock.ws || sock.ws.readyState !== WebSocket.OPEN) {
+      scheduleReconnect()
+      return
+    }
+    if (pongOverdue()) {
+      dropStaleSocket('probe-overdue')
+      return
+    }
+    const sentAt = Date.now()
+    if (!sendPing()) {
+      dropStaleSocket('probe-send')
+      return
+    }
+    probeTimer = window.setTimeout(() => {
+      probeTimer = 0
+      if (lastRxAt < sentAt) dropStaleSocket('probe')
+    }, PROBE_MS)
   }
 
   /** 本方中继已通：与「对方是否在线」分开，对方掉线不能锁死本方操作 */
@@ -232,6 +300,7 @@ export async function connectWsRoom(
       return
     }
     if (!raw || typeof raw !== 'object') return
+    lastRxAt = Date.now()
 
     const msg = raw as WireRoom | WirePeerJoined | WirePeerLeft | WirePing
     if (msg.type === '__pong' || msg.type === '__ping') return
@@ -381,6 +450,8 @@ export async function connectWsRoom(
       }
       socket.addEventListener('open', () => {
         peerLog('WS 已连接', code)
+        lastRxAt = Date.now()
+        awaitingSince = 0
         finish(() => resolve())
       })
       socket.addEventListener('error', () => {
@@ -454,6 +525,7 @@ export async function connectWsRoom(
         window.setTimeout(() => link.send(data), 250 * i)
       }
     },
+    probe,
     setHandlers(next) {
       bag.current = next
     },
@@ -464,6 +536,8 @@ export async function connectWsRoom(
       clearPing()
       if (reconnectTimer) window.clearTimeout(reconnectTimer)
       reconnectTimer = 0
+      if (probeTimer) window.clearTimeout(probeTimer)
+      probeTimer = 0
       document.removeEventListener('visibilitychange', onFore)
       window.removeEventListener('online', onFore)
       const socket = sock.ws
@@ -491,6 +565,8 @@ export async function connectWsRoom(
     if (document.visibilityState === 'hidden') return
     if (intentional || destroyed) return
     if (sock.ws && sock.ws.readyState === WebSocket.OPEN) {
+      // 切网/锁屏回来 socket 可能已半开：先探一下，不通会自动重连并在 onOpen 里补同步
+      probe()
       bag.current.onWake?.()
       return
     }

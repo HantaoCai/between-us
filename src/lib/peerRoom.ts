@@ -53,6 +53,11 @@ export type RoomSession = {
   send: (data: unknown) => void
   /** 连接就绪后连发几次，避免对方还没挂上监听漏掉第一包 */
   sendReliable: (data: unknown, times?: number) => void
+  /**
+   * 探测本方链路：几秒内没收到任何回包就当半开连接，拆掉重连。
+   * 弱网下 socket 常停在 OPEN 却收发不通，只发包补同步会石沉大海。
+   */
+  probe?: () => void
   /** 换页时改绑回调，连接本身不拆 */
   setHandlers: (handlers: RoomHandlers) => void
   destroy: () => void
