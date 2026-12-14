@@ -7,8 +7,27 @@ const DEV_PEER_PATH = '/between-us'
 export const PEER_TEMP_AWAY_MSG =
   '对方暂时离开，你仍可操作；连上后会自动同步进度'
 
+/** 本方网络断了：别说成对方离开 */
+export const PEER_SELF_AWAY_MSG = '你这边网络断了，正在重连；恢复后自动同步进度'
+
+/** 分不清是谁断的（WebRTC 通道断开） */
+export const PEER_LINK_AWAY_MSG = '连接暂时断开，正在重连；恢复后自动同步进度'
+
 /** 通道关闭文案（与 temporarily away 区分时可单独传给 createPeerAwayHandlers） */
 export const PEER_CLOSED_MSG = '对方断开了'
+
+/** 本方连接彻底断开（被顶替、房间解散、重连放弃等） */
+export const PEER_SELF_CLOSED_MSG = '你这边连接断开了，点「同步」或重新进房'
+
+/** 按断开的一方选提示，避免自己掉线却显示「对方离开」 */
+export function peerAwayMsg(
+  side: 'self' | 'peer' | undefined,
+  peerMsg: string = PEER_TEMP_AWAY_MSG,
+): string {
+  if (side === 'self') return PEER_SELF_AWAY_MSG
+  if (side === 'peer') return peerMsg
+  return PEER_LINK_AWAY_MSG
+}
 
 /** 点「申请再来」时还没连上 */
 export const PEER_NOT_CONNECTED_ASK_MSG = '还没连上对方，连上后再申请'

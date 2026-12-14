@@ -292,7 +292,7 @@ export async function connectWsRoom(
       if (everOpened && (!was || opts?.forceWake)) bag.current.onWake?.()
     } else if (was) {
       // 只提示，不把 link.open 打成 false（否则五子棋等会拒落子）
-      bag.current.onDisconnect?.()
+      bag.current.onDisconnect?.('peer')
     }
   }
 
@@ -365,7 +365,7 @@ export async function connectWsRoom(
     if (intentional || destroyed) return
     if (reconnectTimer) return
     peerLog('WS 计划重连', code)
-    bag.current.onDisconnect?.()
+    bag.current.onDisconnect?.('self')
     reconnectTimer = window.setTimeout(() => {
       reconnectTimer = 0
       if (intentional || destroyed) return
@@ -399,11 +399,11 @@ export async function connectWsRoom(
         } else {
           peerLog('WS 断开（不再重连）', { code, close: ev.code, reason: ev.reason })
         }
-        bag.current.onClose?.()
+        bag.current.onClose?.('self')
         return
       }
       if (intentional || destroyed) {
-        bag.current.onClose?.()
+        bag.current.onClose?.('self')
         return
       }
       peerLog('WS 断开', code)

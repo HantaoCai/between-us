@@ -31,7 +31,11 @@ import {
   type PeerWhere,
 } from '../lib/hubRoom'
 import { otherAbout, type NoteAbout } from '../lib/notes'
-import { friendlyPeerError, PEER_TEMP_AWAY_MSG } from '../lib/peerConfig'
+import {
+  friendlyPeerError,
+  PEER_SELF_CLOSED_MSG,
+  peerAwayMsg,
+} from '../lib/peerConfig'
 import { peerLog } from '../lib/peerLog'
 import { usePeerRoom } from '../lib/PeerRoomContext'
 import {
@@ -42,6 +46,7 @@ import {
   claimOrJoinPeerRoom,
   createPeerRoom,
   joinPeerRoom,
+  type DisconnectSide,
 } from '../lib/peerRoom'
 import {
   clearPeerRoom,
@@ -456,8 +461,8 @@ export function GamesPage() {
     onData: (raw: unknown) => void
     onOpen: () => void
     onWake: () => void
-    onDisconnect: () => void
-    onClose: () => void
+    onDisconnect: (side?: DisconnectSide) => void
+    onClose: (side?: DisconnectSide) => void
   } {
     return {
       onData,
@@ -466,18 +471,18 @@ export function GamesPage() {
         if (enteringRef.current) return
         hello()
       },
-      onDisconnect: () => {
+      onDisconnect: (side) => {
         // 选游戏进房时双方会主动拆连接，别当成掉线去闪二维码
         if (enteringRef.current) return
         // 短暂 ICE 抖动不拆 peerWho，避免大厅又闪成「等对方」
-        setError(PEER_TEMP_AWAY_MSG)
+        setError(peerAwayMsg(side))
       },
-      onClose: () => {
+      onClose: (side) => {
         if (enteringRef.current) return
         setPeerWho(null)
         room.setPeerWho(null)
         setPeerLocation(null)
-        setError('连接断了')
+        setError(side === 'self' ? PEER_SELF_CLOSED_MSG : '连接断了')
       },
     }
   }

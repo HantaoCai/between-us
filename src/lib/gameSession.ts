@@ -6,7 +6,9 @@ import {
   PEER_CLOSED_MSG,
   PEER_NOT_CONNECTED_ASK_MSG,
   PEER_NOT_CONNECTED_SYNC_MSG,
+  PEER_SELF_CLOSED_MSG,
   PEER_TEMP_AWAY_MSG,
+  peerAwayMsg,
 } from './peerConfig'
 import type { RoomHandlers, RoomSession } from './peerRoom'
 import type { PeerPlayGameId } from './peerRoomSave'
@@ -128,14 +130,19 @@ export function createPeerAwayHandlers(opts: {
       opts.setError('')
       opts.onWake?.()
     },
-    onDisconnect: () => {
-      if (stillOpen()) return
-      opts.setError(opts.awayMsg ?? PEER_TEMP_AWAY_MSG)
+    onDisconnect: (side) => {
+      // 对方离开时本方链路仍通（中继 __peer-left），这时才更要提示
+      if (side !== 'peer' && stillOpen()) return
+      opts.setError(peerAwayMsg(side, opts.awayMsg ?? PEER_TEMP_AWAY_MSG))
     },
-    onClose: () => {
+    onClose: (side) => {
       if (stillOpen()) return
       opts.onPeerClosed?.()
-      opts.setError(opts.closedMsg ?? PEER_CLOSED_MSG)
+      opts.setError(
+        side === 'self'
+          ? PEER_SELF_CLOSED_MSG
+          : (opts.closedMsg ?? PEER_CLOSED_MSG),
+      )
     },
   }
 }

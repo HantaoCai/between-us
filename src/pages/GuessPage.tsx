@@ -1246,35 +1246,42 @@ export function GuessPage() {
     }
   }
 
-  function roomHandlers() {
+  function roomHandlers(): RoomHandlers {
     return {
       onData,
       onOpen: () => markLinked(),
       onWake: () => {
         if (linkedRef.current) syncRound()
       },
-      onDisconnect: () => {
+      onDisconnect: (side) => {
         linkedRef.current = false
         setLinked(false)
+        const who =
+          side === 'self'
+            ? '你这边网络断了'
+            : side === 'peer'
+              ? '对方暂时离开'
+              : '连接暂时断开'
         if (inflightGuessRef.current) {
-          failInflightToPending('对方暂时离开，这步已先记下；连上后自动算出对几位')
+          failInflightToPending(`${who}，这步已先记下；连上后自动算出对几位`)
         } else {
           setGuessBusyState(false)
         }
-        setError('对方暂时离开，你仍可猜；连上后自动算出对几位')
-        setStatus('对方暂时离开，你仍可猜；连上后自动算出对几位')
+        setError(`${who}，你仍可猜；连上后自动算出对几位`)
+        setStatus(`${who}，你仍可猜；连上后自动算出对几位`)
       },
       onPeerLost: () => reenter(),
-      onClose: () => {
+      onClose: (side) => {
         linkedRef.current = false
         setLinked(false)
+        const who = side === 'self' ? '你这边连接断开了' : '对方断开了'
         if (inflightGuessRef.current) {
-          failInflightToPending('对方断开了，这步已先记下；连上后再同步')
+          failInflightToPending(`${who}，这步已先记下；连上后再同步`)
         } else {
           setGuessBusyState(false)
         }
-        setError('对方断开了，你仍可先猜着，连上后再同步')
-        setStatus('对方断开了，你仍可先猜着，连上后再同步')
+        setError(`${who}，你仍可先猜着，连上后再同步`)
+        setStatus(`${who}，你仍可先猜着，连上后再同步`)
       },
     }
   }

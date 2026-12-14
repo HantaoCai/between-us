@@ -10,12 +10,25 @@ export type RoomHandlers = {
   /** 页面回到前台，或信令重连成功。连接还在时用来补发当前牌局 */
   onWake?: () => void
   /** 数据通道暂时断开，页面还在就会继续等 */
-  onDisconnect?: () => void
+  onDisconnect?: (side?: DisconnectSide) => void
   /** 自己的 Peer 被销毁，房间号暂时失效 */
   onPeerLost?: () => void
   /** 放弃重连后的最终断开 */
-  onClose?: () => void
+  onClose?: (side?: DisconnectSide) => void
   onError?: (message: string) => void
+}
+
+/**
+ * 谁断的：self = 本方链路断了（正在重连），peer = 本方通着、对方离开。
+ * 缺省 = 分不清（WebRTC 通道断开两边都有可能）。
+ */
+export type DisconnectSide = 'self' | 'peer'
+
+/** WebRTC 通道断开时分不清是谁：本机明确离线就算自己，否则不下结论 */
+function offlineSide(): DisconnectSide | undefined {
+  return typeof navigator !== 'undefined' && navigator.onLine === false
+    ? 'self'
+    : undefined
 }
 
 /** Peer / WebSocket 共用的最小句柄（页面只关心 destroyed / open） */
@@ -580,7 +593,7 @@ function bindHostSession(
     peerLog('房主 Peer 关闭', code)
     if (intentional) return
     if (bag.current.onPeerLost) bag.current.onPeerLost()
-    else bag.current.onClose?.()
+    else bag.current.onClose?.('self')
   })
 
   const session: RoomSession = {
@@ -635,7 +648,7 @@ function bindHostSession(
           if (conn === dead) {
             conn = null
             session.conn = null
-            bag.current.onDisconnect?.()
+            bag.current.onDisconnect?.(offlineSide() ?? 'peer')
           }
         },
       },
@@ -652,7 +665,7 @@ function bindHostSession(
         stopKeep = null
         conn = null
         session.conn = null
-        bag.current.onDisconnect?.()
+        bag.current.onDisconnect?.(offlineSide() ?? 'peer')
       },
     })
     // 新通道就绪后再关旧的，减少重连抖动
@@ -841,7 +854,7 @@ export async function joinPeerRoom(
     peerLog('加入方 Peer 关闭', code)
     if (intentional || !established) return
     if (bag.current.onPeerLost) bag.current.onPeerLost()
-    else bag.current.onClose?.()
+    else bag.current.onClose?.('self')
   })
 
   function rejectRoomFull() {
@@ -874,7 +887,7 @@ export async function joinPeerRoom(
         /* ignore */
       }
     }
-    bag.current.onDisconnect?.()
+    bag.current.onDisconnect?.(offlineSide())
     scheduleReconnect(120)
   }
 
@@ -902,7 +915,7 @@ export async function joinPeerRoom(
       onRoomFull: () => {
         if (intentional) return
         rejectRoomFull()
-        bag.current.onClose?.()
+        bag.current.onClose?.('self')
       },
       onUnexpectedClose: () => {
         if (intentional || !established) return
@@ -910,7 +923,7 @@ export async function joinPeerRoom(
         peerLog('与房主断开，准备重连', code)
         conn = null
         session.conn = null
-        bag.current.onDisconnect?.()
+        bag.current.onDisconnect?.(offlineSide())
         scheduleReconnect()
       },
     })
@@ -929,7 +942,7 @@ export async function joinPeerRoom(
       if (conn?.open) return
       if (peer.destroyed) {
         if (bag.current.onPeerLost) bag.current.onPeerLost()
-        else bag.current.onClose?.()
+        else bag.current.onClose?.('self')
         return
       }
       if (!peer.open) {
