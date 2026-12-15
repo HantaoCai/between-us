@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { PeerConnDebug } from '../components/PeerConnDebug'
 import { PeerLobby, RoomBanner } from '../components/PeerLobby'
+import { TonightPick } from '../components/TonightPick'
 import { assetUrl } from '../lib/assetUrl'
 import { createBotDriverForGame } from '../lib/botDrivers'
 import {
@@ -1041,6 +1042,11 @@ export function GamesPage() {
   })
   const showGameGrid =
     !isSpectator && (view === 'host-ready' || view === 'solo-ready')
+  const tonightGames = roomGames.flatMap((game) => {
+    if (!isPeerPlayGame(game.id)) return []
+    if (soloHub && !isSoloCapableGame(game.id)) return []
+    return [{ id: game.id, title: game.title }]
+  })
   const joinOffer = resolveJoinOffer({ peerWhere, parkedGame })
   const statusLine = hubRoomStatusLine({
     view,
@@ -1216,7 +1222,15 @@ export function GamesPage() {
               ) : null}
 
               {showGameGrid ? (
-                <ul className="game-grid mt-1">
+                <>
+                  <TonightPick
+                    games={tonightGames}
+                    disabled={busy || picking}
+                    onPick={(id) => {
+                      if (isPeerPlayGame(id)) pickGame(id)
+                    }}
+                  />
+                  <ul className="game-grid mt-1">
                   {roomGames.map((game, i) => {
                     const playable =
                       isPeerPlayGame(game.id) &&
@@ -1256,7 +1270,8 @@ export function GamesPage() {
                       </li>
                     )
                   })}
-                </ul>
+                  </ul>
+                </>
               ) : null}
 
               {error ? <p className="text-sm text-red-700">{error}</p> : null}
