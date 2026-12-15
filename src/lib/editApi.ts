@@ -1,3 +1,4 @@
+import type { SiteDate } from './nextDates'
 import type { Memory } from './memories'
 import type { Photo } from './photos'
 import {
@@ -9,6 +10,7 @@ import {
 export type SiteConfig = {
   togetherSince: string
   togetherLabel: string
+  dates: SiteDate[]
 }
 
 export type MemoryInput = Omit<Memory, 'slug'> & { slug?: string }

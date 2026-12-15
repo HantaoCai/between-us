@@ -6232,6 +6232,294 @@ a.game-lobby-ghost {
   }
 }
 
+.next-date-dock {
+  pointer-events: none;
+  position: fixed;
+  z-index: 28;
+  inset: auto 0 0;
+  padding-bottom: calc(var(--safe-bottom) + 0.7rem);
+  padding-left: var(--safe-left);
+  padding-right: var(--safe-right);
+}
+
+.next-date-rail {
+  position: relative;
+  width: 100%;
+  max-width: 72rem;
+  min-height: 4.6rem;
+  margin-inline: auto;
+}
+
+.next-date-chip {
+  pointer-events: auto;
+  position: absolute;
+  left: 1rem;
+  bottom: 0;
+  display: flex;
+  max-width: 9.2rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.08rem;
+  margin: 0;
+  padding: 0.5rem 0.7rem 0.45rem;
+  border: none;
+  border-radius: 2px 12px 3px 10px;
+  background: #f7f4ee;
+  color: var(--cork-ink);
+  text-align: left;
+  cursor: pointer;
+  box-shadow:
+    inset 0 0 0 1px rgba(42, 34, 24, 0.08),
+    0 8px 18px rgb(42 34 24 / 0.12);
+  transform: rotate(-2.2deg);
+  transition: transform 0.18s ease;
+}
+
+.next-date-chip:hover {
+  transform: rotate(-1deg) translateY(-2px);
+}
+
+.next-date-kicker {
+  font-size: 0.62rem;
+  letter-spacing: 0.16em;
+  color: var(--ink-soft);
+}
+
+.next-date-count {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  line-height: 1.1;
+}
+
+.next-date-name {
+  max-width: 8rem;
+  overflow: hidden;
+  font-size: 0.78rem;
+  color: var(--cork-ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next-date-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: end center;
+  padding:
+    max(0.75rem, env(safe-area-inset-top))
+    0.85rem
+    max(0.75rem, env(safe-area-inset-bottom));
+  background: rgb(28 36 32 / 0.38);
+}
+
+.next-date-card {
+  width: min(100%, 24rem);
+  max-height: min(86dvh, 40rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem 1rem 0.9rem;
+  border-radius: 1.1rem 1.1rem 0.9rem 0.9rem;
+  background: color-mix(in srgb, var(--foam) 92%, white);
+  box-shadow: 0 18px 44px rgb(28 36 32 / 0.2);
+  outline: none;
+}
+
+.next-date-title {
+  margin: 0 0 0.7rem;
+  font-size: 1.7rem;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.next-date-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.next-date-list li {
+  display: flex;
+  align-items: stretch;
+  gap: 0.35rem;
+}
+
+.next-date-list li > button:first-child {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  padding: 0.45rem 0.6rem;
+  border: none;
+  border-radius: 0.7rem;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.next-date-list li > button:first-child.is-on {
+  background: color-mix(in srgb, var(--leaf) 12%, transparent);
+}
+
+.next-date-row-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.next-date-row-kind {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
+}
+
+.next-date-row-title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+
+.next-date-row-when {
+  font-size: 0.78rem;
+  color: var(--cork-ink-soft);
+}
+
+.next-date-remove {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 0.35rem;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.next-date-write {
+  display: flex;
+  width: 100%;
+  min-height: 2.6rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.75rem;
+  border: none;
+  border-radius: 999px;
+  background: var(--leaf);
+  color: var(--foam);
+  font-size: 0.9rem;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+}
+
+.next-date-write:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.next-date-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid rgba(42, 34, 24, 0.1);
+}
+
+.next-date-form-label {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.next-date-kinds {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.next-date-kinds button {
+  min-height: 2rem;
+  margin: 0;
+  padding: 0.1rem 0.7rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--leaf) 28%, transparent);
+}
+
+.next-date-kinds button.is-on {
+  background: var(--cork-ink);
+  color: #f7f4ee;
+  box-shadow: none;
+}
+
+.next-date-input {
+  width: 100%;
+  min-height: 2.35rem;
+  padding: 0.35rem 0.15rem;
+  border: none;
+  border-bottom: 1px dashed color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.92rem;
+  outline: none;
+}
+
+.next-date-repeat {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.next-date-error {
+  margin: 0.55rem 0 0;
+  font-size: 0.8rem;
+  color: #9a3b32;
+}
+
+.next-date-close {
+  display: flex;
+  width: 100%;
+  min-height: 2.4rem;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.45rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--leaf) 28%, transparent);
+}
+
+@media (min-width: 640px) {
+  .next-date-chip {
+    left: 1.5rem;
+  }
+
+  .next-date-backdrop {
+    place-items: center;
+  }
+
+  .next-date-card {
+    border-radius: 1.1rem;
+  }
+}
+
 @keyframes eats-spark {
   0% {
     opacity: 0;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { DaysTogether } from '../components/DaysTogether'
+import { NextDateCorner } from '../components/NextDateCorner'
 import { EditModeToggle } from '../components/EditModeToggle'
 import { WallPhoto } from '../components/WallPhoto'
 import { assetUrl } from '../lib/assetUrl'
@@ -421,6 +422,7 @@ export function HomePage() {
         </span>
       ) : null}
       <DaysTogether />
+      <NextDateCorner />
       <section className="wall-page-body relative mx-auto flex w-full max-w-6xl flex-col px-4 pb-8 pt-0 sm:px-6 sm:pt-2">
         <div className="wall-page-head relative z-10 px-1 pr-20 sm:pr-28">
           <h1 className="wall-title rise-in font-display text-[1.55rem] leading-none text-[var(--cork-ink)] sm:text-6xl md:text-7xl">

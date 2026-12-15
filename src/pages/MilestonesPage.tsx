@@ -1,13 +1,23 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { EditModeToggle } from '../components/EditModeToggle'
 import { MemoryCardList } from '../components/MemoryCardList'
 import { MemoryEditor } from '../components/MemoryEditor'
 import { useEditMode } from '../lib/editContext'
 import { milestoneMemories } from '../lib/memories'
+import { isMilestoneDraft, type MilestoneDraft } from '../lib/nextDates'
+
+function readDraft(state: unknown): MilestoneDraft | null {
+  if (!state || typeof state !== 'object' || !('draft' in state)) return null
+  const draft = (state as { draft: unknown }).draft
+  return isMilestoneDraft(draft) ? draft : null
+}
 
 export function MilestonesPage() {
   const { enabled } = useEditMode()
-  const [creating, setCreating] = useState(false)
+  const location = useLocation()
+  const draft = readDraft(location.state)
+  const [creating, setCreating] = useState(() => Boolean(draft))
   const navigate = useNavigate()
 
   return (
@@ -30,10 +40,17 @@ export function MilestonesPage() {
         ) : null}
       </div>
 
-      {creating ? (
+      {draft && !enabled ? (
+        <p className="mt-6 text-sm text-[var(--ink-soft)]">
+          打开编辑后，可以把「{draft.title}」写成里程碑。
+          <EditModeToggle className="ml-3" />
+        </p>
+      ) : null}
+
+      {creating && enabled ? (
         <MemoryEditor
           mode="create"
-          initial={{ kind: 'milestone' }}
+          initial={draft ?? { kind: 'milestone' }}
           onCancel={() => setCreating(false)}
           onSaved={(slug) => {
             setCreating(false)

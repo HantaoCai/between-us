@@ -1,4 +1,13 @@
 {
   "togetherSince": "2026-08-30",
-  "togetherLabel": "相识"
+  "togetherLabel": "相识",
+  "dates": [
+    {
+      "id": "meet",
+      "kind": "anniversary",
+      "title": "相识",
+      "date": "2026-08-30",
+      "repeat": "yearly"
+    }
+  ]
 }

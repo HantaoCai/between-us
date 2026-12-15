@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
+import { datesForSave, normalizeSiteDates } from '../src/lib/nextDates.ts'
 
 const THUMB_MAX = 360
 
@@ -158,15 +159,26 @@ export function editApiPlugin(): Plugin {
           }
 
           if (req.method === 'PUT' && url === '/__edit/site') {
-            const body = await readJson<{ togetherSince?: string; togetherLabel?: string }>(req)
+            const body = await readJson<{
+              togetherSince?: string
+              togetherLabel?: string
+              dates?: unknown
+            }>(req)
             const sitePath = path.join(root, 'src/data/site.json')
             const current = JSON.parse(fs.readFileSync(sitePath, 'utf8')) as {
               togetherSince: string
               togetherLabel: string
+              dates?: unknown
             }
+            const togetherSince = body.togetherSince?.trim() || current.togetherSince
+            const togetherLabel = body.togetherLabel?.trim() || current.togetherLabel
             const nextSite = {
-              togetherSince: body.togetherSince?.trim() || current.togetherSince,
-              togetherLabel: body.togetherLabel?.trim() || current.togetherLabel,
+              togetherSince,
+              togetherLabel,
+              dates: datesForSave(normalizeSiteDates(body.dates ?? current.dates), {
+                togetherSince,
+                togetherLabel,
+              }),
             }
             fs.writeFileSync(sitePath, `${JSON.stringify(nextSite, null, 2)}\n`)
             return sendJson(res, 200, { ok: true, site: nextSite })
