@@ -8,6 +8,20 @@
       "title": "相识",
       "date": "2026-08-30",
       "repeat": "yearly"
+    },
+    {
+      "id": "jiajia-bday",
+      "kind": "birthday",
+      "title": "佳佳生日",
+      "date": "2026-05-30",
+      "repeat": "yearly"
+    },
+    {
+      "id": "me-bday",
+      "kind": "birthday",
+      "title": "铁憨憨生日",
+      "date": "2026-06-11",
+      "repeat": "yearly"
     }
   ]
 }
