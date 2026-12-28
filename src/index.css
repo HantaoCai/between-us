@@ -6520,6 +6520,163 @@ a.game-lobby-ghost {
   }
 }
 
+/* —— 24点 —— */
+.tf-match {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.tf-round,
+.tf-hint,
+.tf-done {
+  margin: 0;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.tf-board {
+  position: relative;
+  height: min(58vh, 26.5rem);
+  overflow: hidden;
+  border-radius: 1.25rem;
+  background:
+    radial-gradient(circle at 20% 18%, rgba(255, 255, 255, 0.55), transparent 36%),
+    linear-gradient(165deg, #e7efe8, #d5e2d8);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--leaf) 14%, transparent),
+    0 10px 24px rgba(40, 25, 10, 0.06);
+  touch-action: none;
+}
+
+.tf-tile {
+  position: absolute;
+  display: flex;
+  width: 4.75rem;
+  height: 6rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  border: none;
+  border-radius: 0.95rem;
+  background: #f7f1e4;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.7) inset,
+    0 8px 16px rgba(40, 25, 10, 0.12);
+  color: var(--ink);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.tf-tile:active {
+  cursor: grabbing;
+  z-index: 3;
+}
+
+.tf-tile.is-hot {
+  box-shadow:
+    0 0 0 2px var(--leaf),
+    0 8px 16px rgba(40, 25, 10, 0.12);
+}
+
+.tf-tile-value {
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+.tf-tile-expr {
+  max-width: 4.3rem;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.58rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.tf-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+}
+
+.tf-combo {
+  position: sticky;
+  bottom: 0.4rem;
+  z-index: 5;
+  margin-top: 0.4rem;
+  padding: 0.85rem 0.75rem 0.7rem;
+  border-radius: 1.1rem;
+  background: color-mix(in srgb, var(--foam) 92%, white);
+  box-shadow: 0 12px 28px rgba(40, 25, 10, 0.12);
+}
+
+.tf-combo-lead {
+  margin: 0 0 0.55rem;
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.tf-combo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-bottom: 0.55rem;
+}
+
+.tf-combo-btn {
+  display: flex;
+  min-height: 3.4rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  border: none;
+  border-radius: 0.85rem;
+  background: white;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tf-combo-btn strong {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 500;
+}
+
+.tf-combo-btn span {
+  color: var(--ink-soft);
+  font-size: 0.62rem;
+}
+
+.tf-reveal {
+  padding: 1.4rem 0.6rem 0.4rem;
+  text-align: center;
+}
+
+.tf-reveal-badge {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  color: var(--ink);
+}
+
+.tf-reveal-expr {
+  margin: 0.7rem 0 0;
+  font-size: 1.05rem;
+  color: var(--leaf);
+}
+
+.tf-reveal-sol {
+  margin: 0.45rem 0 0;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
 @keyframes eats-spark {
   0% {
     opacity: 0;

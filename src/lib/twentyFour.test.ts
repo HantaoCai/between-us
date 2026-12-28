@@ -1,0 +1,96 @@
+import { describe, expect, it } from 'vitest'
+import {
+  checkTwentyFourExpr,
+  combineTwentyFourTiles,
+  dealTwentyFour,
+  isTwentyFourCards,
+  listTwentyFourCombos,
+  presentTwentyFourExpr,
+  solveTwentyFour,
+  twentyFourTilesFromCards,
+} from './twentyFour'
+
+describe('solveTwentyFour', () => {
+  it('solves the classic 8 3 3 3 hand', () => {
+    const solution = solveTwentyFour([8, 3, 3, 3])
+    expect(solution).toBeTruthy()
+    expect(checkTwentyFourExpr([8, 3, 3, 3], solution!)).toBe(true)
+  })
+
+  it('returns null when 24 is impossible', () => {
+    expect(solveTwentyFour([1, 1, 1, 1])).toBeNull()
+  })
+
+  it('rejects malformed card lists', () => {
+    expect(isTwentyFourCards([1, 2, 3])).toBe(false)
+    expect(solveTwentyFour([1, 2, 3, 14])).toBeNull()
+  })
+})
+
+describe('checkTwentyFourExpr', () => {
+  it('accepts a correct expression that uses each card once', () => {
+    expect(checkTwentyFourExpr([8, 8, 3, 3], '8/(3-8/3)')).toBe(true)
+    expect(checkTwentyFourExpr([6, 6, 6, 6], '6+6+6+6')).toBe(true)
+    expect(checkTwentyFourExpr([8, 3, 3, 3], '3×((8+3)-3)')).toBe(true)
+  })
+
+  it('rejects wrong totals, leftover cards, and foreign numbers', () => {
+    expect(checkTwentyFourExpr([8, 3, 3, 3], '8*3')).toBe(false)
+    expect(checkTwentyFourExpr([8, 3, 3, 3], '8+3+3+3')).toBe(false)
+    expect(checkTwentyFourExpr([1, 3, 4, 6], '6/(1-3/4)+1')).toBe(false)
+    expect(checkTwentyFourExpr([1, 5, 5, 5], '5*(5-1/5)')).toBe(true)
+  })
+})
+
+describe('dealTwentyFour', () => {
+  it('always deals a solvable hand', () => {
+    let seed = 7
+    const random = () => {
+      seed = (seed * 16807) % 2147483647
+      return (seed - 1) / 2147483646
+    }
+    for (let i = 0; i < 12; i++) {
+      const deal = dealTwentyFour(random)
+      expect(isTwentyFourCards(deal.cards)).toBe(true)
+      expect(checkTwentyFourExpr(deal.cards, deal.solution)).toBe(true)
+    }
+  })
+})
+
+describe('combineTwentyFourTiles', () => {
+  it('builds a running expression from two tiles', () => {
+    const tiles = twentyFourTilesFromCards([8, 3, 3, 3])
+    const next = combineTwentyFourTiles(tiles[1]!, '÷', tiles[0]!, 'n1')
+    expect(next?.expr).toBe('(3÷8)')
+    const stacked = listTwentyFourCombos(
+      { id: 'a', n: 7, d: 1, expr: '7' },
+      { id: 'b', n: -6, d: 1, expr: '(7-13)' },
+      'n2',
+    )
+    const product = stacked.find((c) => c.n === -42 && c.d === 1)
+    expect(product?.tile.expr.includes('(7-13)')).toBe(true)
+    expect(next?.n).toBe(3)
+    expect(next?.d).toBe(8)
+  })
+})
+
+describe('listTwentyFourCombos', () => {
+  it('lists distinct values from stacking two cards', () => {
+    const tiles = twentyFourTilesFromCards([8, 3, 3, 3])
+    const combos = listTwentyFourCombos(tiles[0]!, tiles[1]!, 'n1')
+    const values = combos.map((c) => `${c.n}/${c.d}`)
+    expect(values).toContain('11/1')
+    expect(values).toContain('5/1')
+    expect(values).toContain('24/1')
+    expect(values).toContain('8/3')
+    expect(combos.some((c) => c.n === 24 && c.d === 1)).toBe(true)
+  })
+})
+
+describe('presentTwentyFourExpr', () => {
+  it('strips outer parentheses and spaces operators', () => {
+    expect(presentTwentyFourExpr('(8÷(3-8÷3))')).toBe('8 ÷ (3 - 8 ÷ 3)')
+    expect(presentTwentyFourExpr('((6+6)+(6+6))')).toBe('(6 + 6) + (6 + 6)')
+
+  })
+})

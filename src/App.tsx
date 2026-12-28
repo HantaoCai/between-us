@@ -31,6 +31,11 @@ const GuessPage = lazy(() =>
 const QuizPage = lazy(() =>
   import('./pages/games/QuizPage').then((m) => ({ default: m.QuizPage })),
 )
+const TwentyFourPage = lazy(() =>
+  import('./pages/games/TwentyFourPage').then((m) => ({
+    default: m.TwentyFourPage,
+  })),
+)
 const DrawGuessPage = lazy(() =>
   import('./pages/games/DrawGuessPage').then((m) => ({ default: m.DrawGuessPage })),
 )
@@ -86,6 +91,7 @@ const router = createHashRouter([
           { index: true, element: <GamesPage /> },
           { path: 'guess', element: <GuessPage /> },
           { path: 'quiz', element: <QuizPage /> },
+          { path: 'twentyfour', element: <TwentyFourPage /> },
           { path: 'draw', element: <DrawGuessPage /> },
           { path: 'selfdraw', element: <SelfDrawPage /> },
           { path: 'poker', element: <PokerPage /> },

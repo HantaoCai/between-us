@@ -10,6 +10,7 @@ export type PeerGameId = 'hub' | PeerPlayGameId
 export const PEER_PLAY_GAMES = [
   'guess',
   'quiz',
+  'twentyfour',
   'draw',
   'selfdraw',
   'poker',

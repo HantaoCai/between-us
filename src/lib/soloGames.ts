@@ -6,6 +6,7 @@ export const SOLO_CAPABLE_GAMES = [
   'reaction',
   'flip',
   'quiz',
+  'twentyfour',
   'chemistry',
   'guess',
   'poker',

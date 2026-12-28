@@ -264,6 +264,7 @@ function isPeerPlayGame(id) {
   return [
     'guess',
     'quiz',
+    'twentyfour',
     'draw',
     'selfdraw',
     'poker',
@@ -281,6 +282,7 @@ function isSoloCapableGame(id) {
     'reaction',
     'flip',
     'quiz',
+    'twentyfour',
     'chemistry',
     'guess',
     'poker',

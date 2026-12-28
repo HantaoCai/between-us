@@ -39,6 +39,15 @@ export const games: GameInfo[] = [
     needsRoom: true,
   },
   {
+    id: 'twentyfour',
+    title: '24点',
+    blurb: '拖牌叠在一起，选出能算出的数字，先得到 24 的得分。',
+    path: '/games/twentyfour',
+    tag: '脑力',
+    cover: 'games/twentyfour.jpg',
+    needsRoom: true,
+  },
+  {
     id: 'poker',
     title: '双人德州',
     blurb: '盲注开打，比牌型。',

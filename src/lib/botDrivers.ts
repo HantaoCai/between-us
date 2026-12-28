@@ -9,6 +9,7 @@ import { createPokerBotDriver } from './pokerBot'
 import type { PeerPlayGameId } from './peerRoomSave'
 import { createQuizBotDriver } from './quizBot'
 import { createReactionBotDriver } from './reactionBot'
+import { createTwentyFourBotDriver } from './twentyFourBot'
 import { isSoloCapableGame } from './soloGames'
 
 export type BotDriverGame = PeerPlayGameId | 'hub'
@@ -31,6 +32,8 @@ export function createBotDriverForGame(
       return createFlipBotDriver({ botWho, playerWho })
     case 'quiz':
       return createQuizBotDriver({ botWho, playerWho })
+    case 'twentyfour':
+      return createTwentyFourBotDriver({ botWho, playerWho })
     case 'chemistry':
       return createChemistryBotDriver({ botWho, playerWho })
     case 'guess':
