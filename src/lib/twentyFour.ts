@@ -345,6 +345,120 @@ export function pickTwentyFourFinishCombo(
   return options.find((option) => isTwentyFourValue(option.n, option.d)) ?? null
 }
 
+export const TWENTY_FOUR_TILE_W = 76
+export const TWENTY_FOUR_TILE_H = 96
+
+type TileSpot = { x: number; y: number }
+
+function clampSpot(value: number, max: number) {
+  return Math.min(max, Math.max(0, value))
+}
+
+/** 两张牌在牌桌上的重叠面积占单张牌的比例 */
+export function twentyFourTileOverlapRatio(
+  a: TileSpot,
+  b: TileSpot,
+  boardW: number,
+  boardH: number,
+  tileW = TWENTY_FOUR_TILE_W,
+  tileH = TWENTY_FOUR_TILE_H,
+) {
+  const ax = (a.x / 100) * boardW
+  const ay = (a.y / 100) * boardH
+  const bx = (b.x / 100) * boardW
+  const by = (b.y / 100) * boardH
+  const left = Math.max(ax, bx)
+  const top = Math.max(ay, by)
+  const right = Math.min(ax + tileW, bx + tileW)
+  const bottom = Math.min(ay + tileH, by + tileH)
+  const w = right - left
+  const h = bottom - top
+  if (w <= 0 || h <= 0) return 0
+  return (w * h) / (tileW * tileH)
+}
+
+function tilePct(size: number, board: number) {
+  return board > 0 ? (size / board) * 100 : 0
+}
+
+function placeApart(
+  first: TileSpot,
+  second: TileSpot,
+  axis: 'x' | 'y',
+  boardW: number,
+  boardH: number,
+  tileW: number,
+  tileH: number,
+): { a: TileSpot; b: TileSpot } | null {
+  const tileWPct = tilePct(tileW, boardW)
+  const tileHPct = tilePct(tileH, boardH)
+  const maxX = Math.max(0, 100 - tileWPct)
+  const maxY = Math.max(0, 100 - tileHPct)
+  const gap = axis === 'x' ? Math.max(6, tileWPct * 0.28) : Math.max(6, tileHPct * 0.28)
+  const span = (axis === 'x' ? tileWPct : tileHPct) + gap
+  const max = axis === 'x' ? maxX : maxY
+  if (max < span) return null
+
+  const mid = axis === 'x' ? (first.x + second.x) / 2 : (first.y + second.y) / 2
+  let low = mid - span / 2
+  let high = mid + span / 2
+  if (low < 0) {
+    high -= low
+    low = 0
+  }
+  if (high > max) {
+    low -= high - max
+    high = max
+  }
+  low = clampSpot(low, max)
+  high = clampSpot(high, max)
+  if (high - low < (axis === 'x' ? tileWPct : tileHPct) - 0.01) return null
+
+  const sharedX = clampSpot((first.x + second.x) / 2, maxX)
+  const sharedY = clampSpot((first.y + second.y) / 2, maxY)
+  const firstFirst =
+    axis === 'x' ? first.x <= second.x : first.y <= second.y
+  const lowSpot =
+    axis === 'x' ? { x: low, y: sharedY } : { x: sharedX, y: low }
+  const highSpot =
+    axis === 'x' ? { x: high, y: sharedY } : { x: sharedX, y: high }
+  return firstFirst
+    ? { a: lowSpot, b: highSpot }
+    : { a: highSpot, b: lowSpot }
+}
+
+/** 把叠在一起的两张牌移开，方便再拖去叠别的牌。不改数字和算式。 */
+export function separateTwentyFourStack(
+  a: TileSpot,
+  b: TileSpot,
+  boardW: number,
+  boardH: number,
+  tileW = TWENTY_FOUR_TILE_W,
+  tileH = TWENTY_FOUR_TILE_H,
+): { a: TileSpot; b: TileSpot } {
+  const preferX = boardW >= boardH
+  const axes: Array<'x' | 'y'> = preferX ? ['x', 'y'] : ['y', 'x']
+  for (const axis of axes) {
+    const placed = placeApart(a, b, axis, boardW, boardH, tileW, tileH)
+    if (
+      placed &&
+      twentyFourTileOverlapRatio(placed.a, placed.b, boardW, boardH, tileW, tileH) ===
+        0
+    ) {
+      return placed
+    }
+  }
+
+  const tileWPct = tilePct(tileW, boardW)
+  const tileHPct = tilePct(tileH, boardH)
+  const maxX = Math.max(0, 100 - tileWPct)
+  const maxY = Math.max(0, 100 - tileHPct)
+  return {
+    a: { x: 0, y: 0 },
+    b: { x: maxX, y: maxY },
+  }
+}
+
 /** 找出一种可行解；无解返回 null */
 export function solveTwentyFour(cards: readonly number[]): string | null {
   if (!isTwentyFourCards(cards)) return null

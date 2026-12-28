@@ -34,7 +34,11 @@ import {
   listTwentyFourCombos,
   pickTwentyFourFinishCombo,
   presentTwentyFourExpr,
+  separateTwentyFourStack,
+  TWENTY_FOUR_TILE_H,
+  TWENTY_FOUR_TILE_W,
   TWENTY_FOUR_WIN,
+  twentyFourTileOverlapRatio,
   twentyFourTilesFromCards,
   type TwentyFourCombo,
   type TwentyFourTile,
@@ -75,8 +79,8 @@ type Msg =
 
 const ZERO: Score = { her: 0, me: 0 }
 const ZERO_READY: ReadyNext = { her: false, me: false }
-const TILE_W = 76
-const TILE_H = 96
+const TILE_W = TWENTY_FOUR_TILE_W
+const TILE_H = TWENTY_FOUR_TILE_H
 
 function isAbout(value: unknown): value is NoteAbout {
   return value === 'her' || value === 'me'
@@ -146,18 +150,7 @@ function overlapRatio(
   boardW: number,
   boardH: number,
 ) {
-  const ax = (a.x / 100) * boardW
-  const ay = (a.y / 100) * boardH
-  const bx = (b.x / 100) * boardW
-  const by = (b.y / 100) * boardH
-  const left = Math.max(ax, bx)
-  const top = Math.max(ay, by)
-  const right = Math.min(ax + TILE_W, bx + TILE_W)
-  const bottom = Math.min(ay + TILE_H, by + TILE_H)
-  const w = right - left
-  const h = bottom - top
-  if (w <= 0 || h <= 0) return 0
-  return (w * h) / (TILE_W * TILE_H)
+  return twentyFourTileOverlapRatio(a, b, boardW, boardH, TILE_W, TILE_H)
 }
 
 export function TwentyFourPage() {
@@ -833,6 +826,27 @@ export function TwentyFourPage() {
     applyStackedCombo(choice, a, b)
   }
 
+  function separateCombo() {
+    if (!combo) return
+    const current = tilesRef.current
+    const a = current.find((t) => t.id === combo.a)
+    const b = current.find((t) => t.id === combo.b)
+    if (!a || !b) {
+      setCombo(null)
+      return
+    }
+    const { w, h } = boardSize()
+    const placed = separateTwentyFourStack(a, b, w, h, TILE_W, TILE_H)
+    const next = current.map((tile) => {
+      if (tile.id === a.id) return { ...tile, x: placed.a.x, y: placed.a.y }
+      if (tile.id === b.id) return { ...tile, x: placed.b.x, y: placed.b.y }
+      return tile
+    })
+    tilesRef.current = next
+    setTiles(next)
+    setCombo(null)
+  }
+
   function undo() {
     if (stage !== 'play' || myExpr || history.length === 0) return
     const prev = history[history.length - 1]!
@@ -984,7 +998,7 @@ export function TwentyFourPage() {
                     : `${presentTwentyFourExpr(myExpr)} = 24`
                   : missTwenty
                     ? `现在是 ${formatTwentyFourValue(lastTile!.n, lastTile!.d)}，还不是 24`
-                    : '把一张牌拖到另一张上，选出能得到的数字'}
+                    : '把一张牌拖到另一张上。选出数字，或点「分开」再换一对'}
               </p>
               {!spectating ? (
                 <div className="tf-actions">
@@ -1084,7 +1098,8 @@ export function TwentyFourPage() {
       ) : null}
 
       {combo ? (
-        <div className="tf-combo" role="dialog" aria-label="选择叠出来的数字">
+        <div className="tf-combo" role="dialog" aria-label="选择叠出来的数字或分开">
+          <p className="tf-combo-lead">选出数字，或把这两张牌分开</p>
           <div className="tf-combo-grid">
             {combo.options.map((opt) => (
               <button
@@ -1099,10 +1114,10 @@ export function TwentyFourPage() {
           </div>
           <button
             type="button"
-            className="game-btn game-btn-ghost game-btn-sm tf-combo-cancel"
-            onClick={() => setCombo(null)}
+            className="game-btn game-btn-sm tf-combo-separate"
+            onClick={separateCombo}
           >
-            先不叠
+            分开
           </button>
         </div>
       ) : null}
