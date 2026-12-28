@@ -4,7 +4,9 @@ import {
   combineTwentyFourTiles,
   dealTwentyFour,
   isTwentyFourCards,
+  isTwentyFourValue,
   listTwentyFourCombos,
+  pickTwentyFourFinishCombo,
   presentTwentyFourExpr,
   solveTwentyFour,
   twentyFourTilesFromCards,
@@ -84,6 +86,37 @@ describe('listTwentyFourCombos', () => {
     expect(values).toContain('24/1')
     expect(values).toContain('8/3')
     expect(combos.some((c) => c.n === 24 && c.d === 1)).toBe(true)
+  })
+})
+
+describe('pickTwentyFourFinishCombo', () => {
+  it('auto-picks the first 24 combo when two tiles remain', () => {
+    const tiles = twentyFourTilesFromCards([8, 3, 3, 3])
+    const combos = listTwentyFourCombos(tiles[0]!, tiles[1]!, 'n1')
+    const picked = pickTwentyFourFinishCombo(2, combos)
+    expect(picked).toBeTruthy()
+    expect(isTwentyFourValue(picked!.n, picked!.d)).toBe(true)
+    expect(picked).toBe(combos.find((c) => isTwentyFourValue(c.n, c.d)))
+    expect(picked!.tile.expr.startsWith('(')).toBe(true)
+    expect(picked!.tile.expr.endsWith(')')).toBe(true)
+  })
+
+  it('keeps the picker when the last stack cannot make 24', () => {
+    const combos = listTwentyFourCombos(
+      { id: 'a', n: 5, d: 1, expr: '5' },
+      { id: 'b', n: 3, d: 1, expr: '3' },
+      'n1',
+    )
+    expect(combos.some((c) => isTwentyFourValue(c.n, c.d))).toBe(false)
+    expect(pickTwentyFourFinishCombo(2, combos)).toBeNull()
+  })
+
+  it('does not auto-pick on intermediate stacks', () => {
+    const tiles = twentyFourTilesFromCards([8, 3, 3, 3])
+    const combos = listTwentyFourCombos(tiles[0]!, tiles[1]!, 'n1')
+    expect(combos.some((c) => isTwentyFourValue(c.n, c.d))).toBe(true)
+    expect(pickTwentyFourFinishCombo(4, combos)).toBeNull()
+    expect(pickTwentyFourFinishCombo(3, combos)).toBeNull()
   })
 })
 

@@ -336,6 +336,15 @@ export function listTwentyFourCombos(
   return out
 }
 
+/** 只剩两张时，若叠出 24 则直接选用该组合（取列表中第一个 24） */
+export function pickTwentyFourFinishCombo(
+  tileCount: number,
+  options: readonly TwentyFourCombo[],
+): TwentyFourCombo | null {
+  if (tileCount !== 2) return null
+  return options.find((option) => isTwentyFourValue(option.n, option.d)) ?? null
+}
+
 /** 找出一种可行解；无解返回 null */
 export function solveTwentyFour(cards: readonly number[]): string | null {
   if (!isTwentyFourCards(cards)) return null

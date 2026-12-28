@@ -32,6 +32,7 @@ import {
   isTwentyFourValue,
   isTwentyFourWinScore,
   listTwentyFourCombos,
+  pickTwentyFourFinishCombo,
   presentTwentyFourExpr,
   TWENTY_FOUR_WIN,
   twentyFourTilesFromCards,
@@ -691,9 +692,22 @@ export function TwentyFourPage() {
       }
     }
     if (!best) return
+    if (
+      spectatingRef.current ||
+      stageRef.current !== 'play' ||
+      myExprRef.current ||
+      iSkippedRef.current
+    ) {
+      return
+    }
     tileSeq.current += 1
     const options = listTwentyFourCombos(moving, best, `m${tileSeq.current}`)
     if (options.length === 0) return
+    const finish = pickTwentyFourFinishCombo(tilesRef.current.length, options)
+    if (finish) {
+      applyStackedCombo(finish, moving, best)
+      return
+    }
     setCombo({ a: moving.id, b: best.id, options })
   }
 
@@ -724,6 +738,30 @@ export function TwentyFourPage() {
     window.addEventListener('pointercancel', dragUpRef.current)
   }
 
+  function applyStackedCombo(
+    choice: TwentyFourCombo,
+    a: PlacedTile,
+    b: PlacedTile,
+  ) {
+    const nextTile: PlacedTile = {
+      ...choice.tile,
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+    }
+    const current = tilesRef.current
+    setHistory((prev) => [...prev, current])
+    const next = [
+      ...current.filter((t) => t.id !== a.id && t.id !== b.id),
+      nextTile,
+    ]
+    tilesRef.current = next
+    setTiles(next)
+    setCombo(null)
+    if (next.length === 1 && isTwentyFourValue(nextTile.n, nextTile.d)) {
+      submitSolve(nextTile.expr)
+    }
+  }
+
   function pickCombo(choice: TwentyFourCombo) {
     if (!combo) return
     const a = tiles.find((t) => t.id === combo.a)
@@ -732,18 +770,7 @@ export function TwentyFourPage() {
       setCombo(null)
       return
     }
-    const nextTile: PlacedTile = {
-      ...choice.tile,
-      x: (a.x + b.x) / 2,
-      y: (a.y + b.y) / 2,
-    }
-    setHistory((prev) => [...prev, tiles])
-    const next = [...tiles.filter((t) => t.id !== a.id && t.id !== b.id), nextTile]
-    setTiles(next)
-    setCombo(null)
-    if (next.length === 1 && isTwentyFourValue(nextTile.n, nextTile.d)) {
-      submitSolve(nextTile.expr)
-    }
+    applyStackedCombo(choice, a, b)
   }
 
   function undo() {
