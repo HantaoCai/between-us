@@ -3655,6 +3655,191 @@ a.game-lobby-ghost {
   color: #e11d48;
 }
 
+.game-xq-board {
+  width: min(100%, 22.5rem, calc((100dvh - 16.8rem) * 9 / 10));
+  max-width: 100%;
+  margin-inline: auto;
+  flex-shrink: 0;
+  padding: 0.55rem 0.5rem;
+  overflow: visible;
+  border: 3px solid #3a2610;
+  border-radius: 0.45rem;
+  background: linear-gradient(165deg, #e2c48a 0%, #d2ae68 48%, #c49a52 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 190, 0.4),
+    inset 0 -1px 0 rgba(40, 25, 10, 0.18),
+    0 0 0 1px rgba(28, 16, 6, 0.35),
+    0 8px 20px rgba(40, 25, 10, 0.16);
+}
+
+.game-xq-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  grid-template-rows: repeat(10, minmax(0, 1fr));
+  aspect-ratio: 9 / 10;
+}
+
+.game-xq-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.game-xq-lines line,
+.game-xq-border {
+  stroke: rgba(62, 38, 18, 0.82);
+  stroke-width: 0.035;
+  fill: none;
+}
+
+.game-xq-border {
+  stroke-width: 0.055;
+}
+
+.game-xq-mark path {
+  fill: none;
+  stroke: rgba(62, 38, 18, 0.78);
+  stroke-width: 0.03;
+}
+
+.game-xq-river {
+  fill: rgba(92, 52, 24, 0.78);
+  font-family: var(--font-display);
+  letter-spacing: 0.06;
+}
+
+.game-xq-cell {
+  position: relative;
+  z-index: 1;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.game-xq-cell.has-piece {
+  z-index: 3;
+}
+
+.game-xq-cell.is-playable {
+  cursor: pointer;
+}
+
+.game-xq-dot,
+.game-xq-from {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.game-xq-dot {
+  width: 22%;
+  height: 22%;
+  background: color-mix(in srgb, var(--leaf) 78%, #1c2420);
+}
+
+.game-xq-from {
+  width: 28%;
+  height: 28%;
+  box-shadow: inset 0 0 0 2px #d7a13a;
+}
+
+.game-xq-piece {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 78%;
+  height: 78%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-display);
+  font-size: clamp(0.72rem, 3.4vw, 1.05rem);
+  line-height: 1;
+  pointer-events: none;
+  background: radial-gradient(circle at 32% 28%, #fff6e4 0%, #f0d7a4 58%, #d7b57a 100%);
+  box-shadow:
+    0 0 0 1.5px rgba(120, 78, 36, 0.7),
+    0 1px 1px rgba(40, 24, 8, 0.28);
+}
+
+.game-xq-piece.is-red {
+  color: #b42318;
+  box-shadow:
+    0 0 0 1.5px #b42318,
+    0 1px 1px rgba(40, 24, 8, 0.22);
+}
+
+.game-xq-piece.is-black {
+  color: #1c1c1c;
+  box-shadow:
+    0 0 0 1.5px #2a2a2a,
+    0 1px 1px rgba(40, 24, 8, 0.22);
+}
+
+.game-xq-piece.is-selected {
+  box-shadow:
+    0 0 0 2px #fff8e8,
+    0 0 0 4px var(--leaf);
+}
+
+.game-xq-piece.is-last {
+  box-shadow:
+    0 0 0 2px #fff8e8,
+    0 0 0 4px #d7a13a;
+}
+
+.game-xq-piece.is-capture {
+  box-shadow:
+    0 0 0 2px #fff5f2,
+    0 0 0 4px #e11d48;
+}
+
+.game-xq-piece.is-check {
+  animation: xq-check-pulse 0.9s ease-in-out infinite alternate;
+}
+
+.game-xq-hint {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+
+@keyframes xq-check-pulse {
+  from {
+    box-shadow:
+      0 0 0 2px #fff5f2,
+      0 0 0 4px #e11d48;
+  }
+  to {
+    box-shadow:
+      0 0 0 2px #fff5f2,
+      0 0 0 5px #e11d48,
+      0 0 10px rgba(225, 29, 72, 0.35);
+  }
+}
+
+@media (max-height: 780px) {
+  .game-xq-board {
+    width: min(100%, calc((100dvh - 15.2rem) * 9 / 10));
+    padding: 0.4rem 0.38rem;
+  }
+}
+
 .game-react-pad {
   display: flex;
   min-height: 13rem;

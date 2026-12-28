@@ -66,6 +66,15 @@ export const games: GameInfo[] = [
     needsRoom: true,
   },
   {
+    id: 'xiangqi',
+    title: '象棋',
+    blurb: '红先黑后，点选走子。将死或困毙对方获胜。',
+    path: '/games/xiangqi',
+    tag: '棋牌',
+    cover: 'games/xiangqi.jpg',
+    needsRoom: true,
+  },
+  {
     id: 'draw',
     title: '你画我猜',
     blurb: '一人画一人猜，轮流加分。',

@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest'
+import {
+  applyMove,
+  boardOutcome,
+  canMove,
+  emptyXiangqiBoard,
+  formatMove,
+  initialXiangqiBoard,
+  isInCheck,
+  kingsFace,
+  legalMoves,
+  legalMovesFrom,
+  pieceAttacks,
+  xiangqiIndex,
+  type XiangqiBoard,
+  type XiangqiPiece,
+} from './xiangqi'
+import { pickXiangqiMove } from './xiangqiAi'
+
+function put(board: XiangqiBoard, row: number, col: number, piece: XiangqiPiece) {
+  board[xiangqiIndex(row, col)] = piece
+}
+
+describe('xiangqi opening', () => {
+  it('places 32 pieces in the standard start', () => {
+    const board = initialXiangqiBoard()
+    expect(board.filter(Boolean)).toHaveLength(32)
+    expect(board[xiangqiIndex(0, 4)]).toBe('bk')
+    expect(board[xiangqiIndex(9, 4)]).toBe('rk')
+    expect(board[xiangqiIndex(2, 1)]).toBe('bc')
+    expect(board[xiangqiIndex(7, 7)]).toBe('rc')
+    expect(board[xiangqiIndex(3, 0)]).toBe('bp')
+    expect(board[xiangqiIndex(6, 8)]).toBe('rp')
+  })
+
+  it('red has the usual opening moves', () => {
+    const board = initialXiangqiBoard()
+    const moves = legalMoves(board, 'red')
+    expect(moves.length).toBeGreaterThan(30)
+    // 炮二平五
+    expect(
+      canMove(board, 'red', {
+        from: xiangqiIndex(7, 7),
+        to: xiangqiIndex(7, 4),
+      }),
+    ).toBe(true)
+  })
+})
+
+describe('xiangqi piece rules', () => {
+  it('blocks the horse when the leg is occupied', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 9, 4, 'rk')
+    put(board, 0, 3, 'bk')
+    put(board, 5, 4, 'rn')
+    put(board, 4, 4, 'bp')
+    const dests = legalMovesFrom(board, 'red', xiangqiIndex(5, 4)).map((m) => m.to)
+    expect(dests).not.toContain(xiangqiIndex(3, 3))
+    expect(dests).not.toContain(xiangqiIndex(3, 5))
+    expect(dests).toContain(xiangqiIndex(4, 2))
+  })
+
+  it('blocks the elephant on the eye and forbids crossing the river', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 9, 4, 'rk')
+    put(board, 0, 3, 'bk')
+    put(board, 7, 2, 'rb')
+    put(board, 6, 3, 'rp')
+    const blocked = legalMovesFrom(board, 'red', xiangqiIndex(7, 2)).map((m) => m.to)
+    expect(blocked).not.toContain(xiangqiIndex(5, 4))
+    expect(blocked).toContain(xiangqiIndex(5, 0))
+
+    const open = emptyXiangqiBoard()
+    put(open, 9, 4, 'rk')
+    put(open, 0, 3, 'bk')
+    put(open, 5, 2, 'rb')
+    const dests = legalMovesFrom(open, 'red', xiangqiIndex(5, 2)).map((m) => m.to)
+    expect(dests).not.toContain(xiangqiIndex(3, 0))
+    expect(dests).not.toContain(xiangqiIndex(3, 4))
+    expect(dests).toContain(xiangqiIndex(7, 0))
+  })
+
+  it('lets a cannon capture only with exactly one screen', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 9, 4, 'rk')
+    put(board, 0, 3, 'bk')
+    put(board, 7, 1, 'rc')
+    put(board, 7, 4, 'bp')
+    expect(pieceAttacks(board, xiangqiIndex(7, 1), xiangqiIndex(7, 4))).toBe(false)
+    put(board, 7, 3, 'rp')
+    expect(pieceAttacks(board, xiangqiIndex(7, 1), xiangqiIndex(7, 4))).toBe(true)
+    put(board, 7, 2, 'rn')
+    expect(pieceAttacks(board, xiangqiIndex(7, 1), xiangqiIndex(7, 4))).toBe(false)
+  })
+
+  it('lets a pawn move sideways only after crossing the river', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 9, 4, 'rk')
+    put(board, 0, 3, 'bk')
+    put(board, 5, 4, 'rp')
+    const before = legalMovesFrom(board, 'red', xiangqiIndex(5, 4)).map((m) => m.to)
+    expect(before).toEqual([xiangqiIndex(4, 4)])
+
+    const afterBoard = applyMove(board, {
+      from: xiangqiIndex(5, 4),
+      to: xiangqiIndex(4, 4),
+    })
+    const after = legalMovesFrom(afterBoard, 'red', xiangqiIndex(4, 4)).map((m) => m.to)
+    expect(after).toContain(xiangqiIndex(4, 3))
+    expect(after).toContain(xiangqiIndex(4, 5))
+    expect(after).toContain(xiangqiIndex(3, 4))
+    expect(after).not.toContain(xiangqiIndex(5, 4))
+  })
+
+  it('keeps the king and advisor inside the palace', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 9, 4, 'rk')
+    put(board, 0, 3, 'bk')
+    put(board, 9, 3, 'ra')
+    const king = legalMovesFrom(board, 'red', xiangqiIndex(9, 4)).map((m) => m.to)
+    expect(king).toContain(xiangqiIndex(8, 4))
+    expect(king).not.toContain(xiangqiIndex(9, 2))
+    const advisor = legalMovesFrom(board, 'red', xiangqiIndex(9, 3)).map((m) => m.to)
+    expect(advisor).toEqual([xiangqiIndex(8, 4)])
+  })
+})
+
+describe('xiangqi check and ending', () => {
+  it('forbids a move that leaves the kings facing', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 9, 4, 'rk')
+    put(board, 0, 4, 'bk')
+    put(board, 5, 4, 'rr')
+    expect(kingsFace(board)).toBe(false)
+    expect(
+      canMove(board, 'red', {
+        from: xiangqiIndex(5, 4),
+        to: xiangqiIndex(5, 3),
+      }),
+    ).toBe(false)
+    expect(isInCheck(board, 'red')).toBe(false)
+  })
+
+  it('detects checkmate', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 0, 4, 'bk')
+    put(board, 9, 3, 'rk')
+    put(board, 0, 8, 'rr')
+    put(board, 3, 3, 'rn')
+    expect(isInCheck(board, 'black')).toBe(true)
+    expect(boardOutcome(board, 'black')).toBe('mate')
+  })
+
+  it('detects stalemate as a loss', () => {
+    const quiet = emptyXiangqiBoard()
+    put(quiet, 0, 4, 'bk')
+    put(quiet, 9, 3, 'rk')
+    put(quiet, 1, 3, 'rn')
+    put(quiet, 1, 5, 'rn')
+    put(quiet, 2, 4, 'rp')
+    expect(isInCheck(quiet, 'black')).toBe(false)
+    expect(legalMoves(quiet, 'black')).toHaveLength(0)
+    expect(boardOutcome(quiet, 'black')).toBe('stalemate')
+  })
+
+  it('writes JJ-style notation for a cannon shift', () => {
+    const board = initialXiangqiBoard()
+    expect(
+      formatMove(board, {
+        from: xiangqiIndex(7, 7),
+        to: xiangqiIndex(7, 4),
+      }),
+    ).toBe('炮二平五')
+  })
+})
+
+describe('xiangqi ai', () => {
+  it('picks a legal opening move quickly', () => {
+    const board = initialXiangqiBoard()
+    const started = Date.now()
+    const move = pickXiangqiMove(board, 'red')
+    expect(move).not.toBeNull()
+    expect(canMove(board, 'red', move!)).toBe(true)
+    expect(Date.now() - started).toBeLessThan(1500)
+  })
+})

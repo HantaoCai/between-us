@@ -18,6 +18,7 @@ export const PEER_PLAY_GAMES = [
   'reaction',
   'flip',
   'gomoku',
+  'xiangqi',
   'chemistry',
 ] as const
 export type PeerPlayGameId = (typeof PEER_PLAY_GAMES)[number]
@@ -95,6 +96,42 @@ export type SavedGomoku = {
   firstBlack: NoteAbout
 }
 
+/** 象棋：回大厅 / 刷新后接着同一盘（含终局） */
+export type SavedXiangqiPiece =
+  | 'rk'
+  | 'ra'
+  | 'rb'
+  | 'rn'
+  | 'rr'
+  | 'rc'
+  | 'rp'
+  | 'bk'
+  | 'ba'
+  | 'bb'
+  | 'bn'
+  | 'br'
+  | 'bc'
+  | 'bp'
+
+export type SavedXiangqiMove = {
+  from: number
+  to: number
+  piece: SavedXiangqiPiece
+  captured: SavedXiangqiPiece | null
+}
+
+export type SavedXiangqi = {
+  seq: number
+  cells: Array<SavedXiangqiPiece | null>
+  turn: NoteAbout
+  red: NoteAbout
+  winner: NoteAbout | null
+  endReason: 'mate' | 'stalemate' | 'resign' | null
+  last: { from: number; to: number } | null
+  moves: SavedXiangqiMove[]
+  firstRed: NoteAbout
+}
+
 /** peer = 双人房；solo = 人机（本地 Bot，无 WebRTC） */
 export type RoomMode = 'peer' | 'solo'
 
@@ -118,6 +155,7 @@ export type SavedPeerRoom = {
   guess?: SavedGuessRound | null
   poker?: SavedPokerHand | null
   gomoku?: SavedGomoku | null
+  xiangqi?: SavedXiangqi | null
 }
 
 const KEY = 'between-us:peer-room'
@@ -274,6 +312,64 @@ export function isSavedGomoku(value: unknown): value is SavedGomoku {
   )
 }
 
+const XIANGQI_CELLS = 90
+const XIANGQI_PIECES = new Set<SavedXiangqiPiece>([
+  'rk',
+  'ra',
+  'rb',
+  'rn',
+  'rr',
+  'rc',
+  'rp',
+  'bk',
+  'ba',
+  'bb',
+  'bn',
+  'br',
+  'bc',
+  'bp',
+])
+
+function isXiangqiIndex(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) < XIANGQI_CELLS
+}
+
+function isSavedXiangqiPiece(value: unknown): value is SavedXiangqiPiece | null {
+  return value === null || (typeof value === 'string' && XIANGQI_PIECES.has(value as SavedXiangqiPiece))
+}
+
+function isSavedXiangqiMove(value: unknown): value is SavedXiangqiMove {
+  if (!value || typeof value !== 'object') return false
+  const m = value as SavedXiangqiMove
+  if (!isXiangqiIndex(m.from) || !isXiangqiIndex(m.to)) return false
+  if (!isSavedXiangqiPiece(m.piece) || m.piece == null) return false
+  return isSavedXiangqiPiece(m.captured)
+}
+
+export function isSavedXiangqi(value: unknown): value is SavedXiangqi {
+  if (!value || typeof value !== 'object') return false
+  const g = value as SavedXiangqi
+  if (!Number.isInteger(g.seq) || g.seq < 1) return false
+  if (!Array.isArray(g.cells) || g.cells.length !== XIANGQI_CELLS) return false
+  if (!g.cells.every(isSavedXiangqiPiece)) return false
+  if (!isAbout(g.turn) || !isAbout(g.red) || !isAbout(g.firstRed)) return false
+  if (g.winner != null && !isAbout(g.winner)) return false
+  if (
+    g.endReason != null &&
+    g.endReason !== 'mate' &&
+    g.endReason !== 'stalemate' &&
+    g.endReason !== 'resign'
+  ) {
+    return false
+  }
+  if (g.last != null) {
+    if (!g.last || typeof g.last !== 'object') return false
+    if (!isXiangqiIndex(g.last.from) || !isXiangqiIndex(g.last.to)) return false
+  }
+  if (!Array.isArray(g.moves)) return false
+  return g.moves.every(isSavedXiangqiMove)
+}
+
 /**
  * 同房号跨页保留对局 payload：回大厅 / 切到别的游戏时沿用
  *（德州→猜数字→再进德州还能续前一把）；显式传 null 清空；换房号丢掉。
@@ -345,6 +441,7 @@ function storeRoom(next: SavedPeerRoom) {
   delete slim.poker
   delete slim.guess
   delete slim.gomoku
+  delete slim.xiangqi
   writeCookie(JSON.stringify(slim))
 }
 
@@ -363,9 +460,10 @@ export type PeerRoomPayload = {
   poker?: SavedPokerHand | null
   guess?: SavedGuessRound | null
   gomoku?: SavedGomoku | null
+  xiangqi?: SavedXiangqi | null
 }
 
-/** 各游戏页组房间元信息；对局内容走 poker/guess/gomoku */
+/** 各游戏页组房间元信息；对局内容走 poker/guess/gomoku/xiangqi */
 export function peerRoomMeta(
   opts: PeerRoomMetaInput,
 ): Omit<SavedPeerRoom, 'savedAt'> {
@@ -402,6 +500,7 @@ export function savePeerRoom(
   const poker = keepPayload(room.poker, prev?.poker, sameCode)
   const guess = keepPayload(room.guess, prev?.guess, sameCode)
   const gomoku = keepPayload(room.gomoku, prev?.gomoku, sameCode)
+  const xiangqi = keepPayload(room.xiangqi, prev?.xiangqi, sameCode)
   const mode = keepPayload(
     room.mode,
     prev?.mode,
@@ -419,6 +518,8 @@ export function savePeerRoom(
   else delete next.guess
   if (gomoku) next.gomoku = gomoku
   else delete next.gomoku
+  if (xiangqi) next.xiangqi = xiangqi
+  else delete next.xiangqi
   const allowSpec =
     room.allowSpectators !== undefined
       ? !!room.allowSpectators

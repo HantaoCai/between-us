@@ -1,0 +1,515 @@
+export const XIANGQI_COLS = 9
+export const XIANGQI_ROWS = 10
+export const XIANGQI_CELLS = XIANGQI_COLS * XIANGQI_ROWS
+
+export type XiangqiSide = 'red' | 'black'
+export type XiangqiKind = 'k' | 'a' | 'b' | 'n' | 'r' | 'c' | 'p'
+/** 红方 r 开头，黑方 b 开头，如 rk 帅、bc 炮 */
+export type XiangqiPiece = `${'r' | 'b'}${XiangqiKind}`
+export type XiangqiBoard = Array<XiangqiPiece | null>
+
+export type XiangqiMove = { from: number; to: number }
+
+export type XiangqiPlayed = XiangqiMove & {
+  piece: XiangqiPiece
+  captured: XiangqiPiece | null
+}
+
+export type XiangqiOutcome = 'check' | 'mate' | 'stalemate' | null
+
+const KINDS = new Set<XiangqiKind>(['k', 'a', 'b', 'n', 'r', 'c', 'p'])
+
+export const PIECE_LABEL: Record<XiangqiPiece, string> = {
+  rk: '帅',
+  ra: '仕',
+  rb: '相',
+  rn: '马',
+  rr: '车',
+  rc: '炮',
+  rp: '兵',
+  bk: '将',
+  ba: '士',
+  bb: '象',
+  bn: '马',
+  br: '车',
+  bc: '炮',
+  bp: '卒',
+}
+
+const RED_NUM = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
+const BLACK_NUM = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
+
+export function xiangqiIndex(row: number, col: number): number {
+  return row * XIANGQI_COLS + col
+}
+
+export function xiangqiRowCol(index: number): { row: number; col: number } {
+  return { row: Math.floor(index / XIANGQI_COLS), col: index % XIANGQI_COLS }
+}
+
+export function inXiangqiBounds(row: number, col: number): boolean {
+  return row >= 0 && row < XIANGQI_ROWS && col >= 0 && col < XIANGQI_COLS
+}
+
+export function isXiangqiPiece(value: unknown): value is XiangqiPiece {
+  if (typeof value !== 'string' || value.length !== 2) return false
+  const side = value[0]
+  const kind = value[1] as XiangqiKind
+  return (side === 'r' || side === 'b') && KINDS.has(kind)
+}
+
+export function pieceSide(piece: XiangqiPiece): XiangqiSide {
+  return piece[0] === 'r' ? 'red' : 'black'
+}
+
+export function pieceKind(piece: XiangqiPiece): XiangqiKind {
+  return piece[1] as XiangqiKind
+}
+
+export function otherSide(side: XiangqiSide): XiangqiSide {
+  return side === 'red' ? 'black' : 'red'
+}
+
+export function sideCode(side: XiangqiSide): 'r' | 'b' {
+  return side === 'red' ? 'r' : 'b'
+}
+
+export function emptyXiangqiBoard(): XiangqiBoard {
+  return Array.from({ length: XIANGQI_CELLS }, () => null)
+}
+
+/** 红在下、黑在上的标准开局 */
+export function initialXiangqiBoard(): XiangqiBoard {
+  const board = emptyXiangqiBoard()
+  const back: XiangqiKind[] = ['r', 'n', 'b', 'a', 'k', 'a', 'b', 'n', 'r']
+  for (let col = 0; col < XIANGQI_COLS; col++) {
+    board[xiangqiIndex(0, col)] = `b${back[col]}`
+    board[xiangqiIndex(9, col)] = `r${back[col]}`
+  }
+  board[xiangqiIndex(2, 1)] = 'bc'
+  board[xiangqiIndex(2, 7)] = 'bc'
+  board[xiangqiIndex(7, 1)] = 'rc'
+  board[xiangqiIndex(7, 7)] = 'rc'
+  for (const col of [0, 2, 4, 6, 8]) {
+    board[xiangqiIndex(3, col)] = 'bp'
+    board[xiangqiIndex(6, col)] = 'rp'
+  }
+  return board
+}
+
+export function cloneXiangqiBoard(board: XiangqiBoard): XiangqiBoard {
+  return board.slice()
+}
+
+export function boardFromFlat(cells: unknown): XiangqiBoard | null {
+  if (!Array.isArray(cells) || cells.length !== XIANGQI_CELLS) return null
+  const next = emptyXiangqiBoard()
+  for (let i = 0; i < cells.length; i++) {
+    const v = cells[i]
+    if (v !== null && !isXiangqiPiece(v)) return null
+    next[i] = v
+  }
+  return next
+}
+
+function inPalace(side: XiangqiSide, row: number, col: number): boolean {
+  if (col < 3 || col > 5) return false
+  return side === 'red' ? row >= 7 && row <= 9 : row >= 0 && row <= 2
+}
+
+function crossedRiver(side: XiangqiSide, row: number): boolean {
+  return side === 'red' ? row <= 4 : row >= 5
+}
+
+function findKing(board: XiangqiBoard, side: XiangqiSide): number {
+  const king: XiangqiPiece = side === 'red' ? 'rk' : 'bk'
+  return board.indexOf(king)
+}
+
+/** 将帅同一直线且中间无子 */
+export function kingsFace(board: XiangqiBoard): boolean {
+  const red = findKing(board, 'red')
+  const black = findKing(board, 'black')
+  if (red < 0 || black < 0) return false
+  const rc = red % XIANGQI_COLS
+  const bc = black % XIANGQI_COLS
+  if (rc !== bc) return false
+  const r1 = Math.floor(red / XIANGQI_COLS)
+  const r2 = Math.floor(black / XIANGQI_COLS)
+  const lo = Math.min(r1, r2)
+  const hi = Math.max(r1, r2)
+  for (let row = lo + 1; row < hi; row++) {
+    if (board[xiangqiIndex(row, rc)]) return false
+  }
+  return true
+}
+
+function blockersBetween(
+  board: XiangqiBoard,
+  row: number,
+  col: number,
+  tr: number,
+  tc: number,
+): number {
+  const dr = Math.sign(tr - row)
+  const dc = Math.sign(tc - col)
+  let r = row + dr
+  let c = col + dc
+  let n = 0
+  while (r !== tr || c !== tc) {
+    if (board[xiangqiIndex(r, c)]) n++
+    r += dr
+    c += dc
+  }
+  return n
+}
+
+/** 某子能否攻击到目标格（不含将帅照面，照面单独算） */
+export function pieceAttacks(
+  board: XiangqiBoard,
+  from: number,
+  target: number,
+): boolean {
+  const piece = board[from]
+  if (!piece || from === target) return false
+  const side = pieceSide(piece)
+  const kind = pieceKind(piece)
+  const { row, col } = xiangqiRowCol(from)
+  const { row: tr, col: tc } = xiangqiRowCol(target)
+  const dr = tr - row
+  const dc = tc - col
+  const adr = Math.abs(dr)
+  const adc = Math.abs(dc)
+
+  if (kind === 'k') {
+    return inPalace(side, tr, tc) && adr + adc === 1
+  }
+  if (kind === 'a') {
+    return inPalace(side, tr, tc) && adr === 1 && adc === 1
+  }
+  if (kind === 'b') {
+    if (adr !== 2 || adc !== 2) return false
+    if (side === 'red' && tr < 5) return false
+    if (side === 'black' && tr > 4) return false
+    return board[xiangqiIndex(row + dr / 2, col + dc / 2)] == null
+  }
+  if (kind === 'n') {
+    if (!((adr === 2 && adc === 1) || (adr === 1 && adc === 2))) return false
+    const lr = adr === 2 ? row + Math.sign(dr) : row
+    const lc = adc === 2 ? col + Math.sign(dc) : col
+    return board[xiangqiIndex(lr, lc)] == null
+  }
+  if (kind === 'r') {
+    if (dr !== 0 && dc !== 0) return false
+    return blockersBetween(board, row, col, tr, tc) === 0
+  }
+  if (kind === 'c') {
+    if (dr !== 0 && dc !== 0) return false
+    const dest = board[target]
+    const blocks = blockersBetween(board, row, col, tr, tc)
+    if (!dest) return blocks === 0
+    return blocks === 1
+  }
+  // 兵 / 卒
+  const forward = side === 'red' ? -1 : 1
+  if (dc === 0 && dr === forward) return true
+  if (crossedRiver(side, row) && dr === 0 && adc === 1) return true
+  return false
+}
+
+function squareAttacked(
+  board: XiangqiBoard,
+  target: number,
+  by: XiangqiSide,
+): boolean {
+  for (let i = 0; i < board.length; i++) {
+    const piece = board[i]
+    if (!piece || pieceSide(piece) !== by) continue
+    if (pieceAttacks(board, i, target)) return true
+  }
+  return false
+}
+
+export function isInCheck(board: XiangqiBoard, side: XiangqiSide): boolean {
+  const king = findKing(board, side)
+  if (king < 0) return true
+  if (kingsFace(board)) return true
+  return squareAttacked(board, king, otherSide(side))
+}
+
+function pushIfEmptyOrEnemy(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  from: number,
+  row: number,
+  col: number,
+  out: XiangqiMove[],
+) {
+  if (!inXiangqiBounds(row, col)) return
+  const to = xiangqiIndex(row, col)
+  const dest = board[to]
+  if (dest && pieceSide(dest) === side) return
+  out.push({ from, to })
+}
+
+function genPseudoFrom(board: XiangqiBoard, from: number, out: XiangqiMove[]) {
+  const piece = board[from]
+  if (!piece) return
+  const side = pieceSide(piece)
+  const kind = pieceKind(piece)
+  const { row, col } = xiangqiRowCol(from)
+
+  if (kind === 'k') {
+    for (const [dr, dc] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ] as const) {
+      const tr = row + dr
+      const tc = col + dc
+      if (inPalace(side, tr, tc)) pushIfEmptyOrEnemy(board, side, from, tr, tc, out)
+    }
+    return
+  }
+
+  if (kind === 'a') {
+    for (const [dr, dc] of [
+      [-1, -1],
+      [-1, 1],
+      [1, -1],
+      [1, 1],
+    ] as const) {
+      const tr = row + dr
+      const tc = col + dc
+      if (inPalace(side, tr, tc)) pushIfEmptyOrEnemy(board, side, from, tr, tc, out)
+    }
+    return
+  }
+
+  if (kind === 'b') {
+    for (const [dr, dc] of [
+      [-2, -2],
+      [-2, 2],
+      [2, -2],
+      [2, 2],
+    ] as const) {
+      const tr = row + dr
+      const tc = col + dc
+      if (!inXiangqiBounds(tr, tc)) continue
+      if (side === 'red' && tr < 5) continue
+      if (side === 'black' && tr > 4) continue
+      if (board[xiangqiIndex(row + dr / 2, col + dc / 2)]) continue
+      pushIfEmptyOrEnemy(board, side, from, tr, tc, out)
+    }
+    return
+  }
+
+  if (kind === 'n') {
+    const hops: Array<[number, number, number, number]> = [
+      [-2, -1, -1, 0],
+      [-2, 1, -1, 0],
+      [2, -1, 1, 0],
+      [2, 1, 1, 0],
+      [-1, -2, 0, -1],
+      [-1, 2, 0, 1],
+      [1, -2, 0, -1],
+      [1, 2, 0, 1],
+    ]
+    for (const [dr, dc, lr, lc] of hops) {
+      if (board[xiangqiIndex(row + lr, col + lc)]) continue
+      pushIfEmptyOrEnemy(board, side, from, row + dr, col + dc, out)
+    }
+    return
+  }
+
+  if (kind === 'r' || kind === 'c') {
+    for (const [dr, dc] of [
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ] as const) {
+      let r = row + dr
+      let c = col + dc
+      let jumped = false
+      while (inXiangqiBounds(r, c)) {
+        const to = xiangqiIndex(r, c)
+        const dest = board[to]
+        if (kind === 'r') {
+          if (!dest) out.push({ from, to })
+          else {
+            if (pieceSide(dest) !== side) out.push({ from, to })
+            break
+          }
+        } else if (!jumped) {
+          if (!dest) out.push({ from, to })
+          else jumped = true
+        } else if (dest) {
+          if (pieceSide(dest) !== side) out.push({ from, to })
+          break
+        }
+        r += dr
+        c += dc
+      }
+    }
+    return
+  }
+
+  const forward = side === 'red' ? -1 : 1
+  pushIfEmptyOrEnemy(board, side, from, row + forward, col, out)
+  if (crossedRiver(side, row)) {
+    pushIfEmptyOrEnemy(board, side, from, row, col - 1, out)
+    pushIfEmptyOrEnemy(board, side, from, row, col + 1, out)
+  }
+}
+
+export function applyMove(board: XiangqiBoard, move: XiangqiMove): XiangqiBoard {
+  const next = board.slice()
+  next[move.to] = next[move.from]
+  next[move.from] = null
+  return next
+}
+
+export function playMove(
+  board: XiangqiBoard,
+  move: XiangqiMove,
+): { board: XiangqiBoard; played: XiangqiPlayed } | null {
+  const piece = board[move.from]
+  if (!piece) return null
+  if (move.from < 0 || move.from >= XIANGQI_CELLS) return null
+  if (move.to < 0 || move.to >= XIANGQI_CELLS) return null
+  const captured = board[move.to]
+  if (captured && pieceSide(captured) === pieceSide(piece)) return null
+  return {
+    board: applyMove(board, move),
+    played: { from: move.from, to: move.to, piece, captured },
+  }
+}
+
+export function undoPlayed(board: XiangqiBoard, played: XiangqiPlayed): XiangqiBoard {
+  const next = board.slice()
+  next[played.from] = played.piece
+  next[played.to] = played.captured
+  return next
+}
+
+function isLegalMove(board: XiangqiBoard, side: XiangqiSide, move: XiangqiMove): boolean {
+  const piece = board[move.from]
+  if (!piece || pieceSide(piece) !== side) return false
+  const pseudo: XiangqiMove[] = []
+  genPseudoFrom(board, move.from, pseudo)
+  if (!pseudo.some((m) => m.to === move.to)) return false
+  return !isInCheck(applyMove(board, move), side)
+}
+
+export function legalMoves(board: XiangqiBoard, side: XiangqiSide): XiangqiMove[] {
+  const pseudo: XiangqiMove[] = []
+  for (let i = 0; i < board.length; i++) {
+    const piece = board[i]
+    if (piece && pieceSide(piece) === side) genPseudoFrom(board, i, pseudo)
+  }
+  return pseudo.filter((move) => !isInCheck(applyMove(board, move), side))
+}
+
+export function legalMovesFrom(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  from: number,
+): XiangqiMove[] {
+  const piece = board[from]
+  if (!piece || pieceSide(piece) !== side) return []
+  const pseudo: XiangqiMove[] = []
+  genPseudoFrom(board, from, pseudo)
+  return pseudo.filter((move) => !isInCheck(applyMove(board, move), side))
+}
+
+export function canMove(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  move: XiangqiMove,
+): boolean {
+  return isLegalMove(board, side, move)
+}
+
+/** 当前行棋方的局面：将军 / 将死 / 困毙 */
+export function boardOutcome(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+): XiangqiOutcome {
+  const moves = legalMoves(board, side)
+  const check = isInCheck(board, side)
+  if (moves.length === 0) return check ? 'mate' : 'stalemate'
+  return check ? 'check' : null
+}
+
+function fileLabel(side: XiangqiSide, col: number): string {
+  // 红方从右往左数一到九；黑方从自己右侧（棋盘左侧）数 1 到 9
+  return side === 'red' ? RED_NUM[col]! : BLACK_NUM[col]!
+}
+
+function destFileLabel(side: XiangqiSide, col: number): string {
+  return fileLabel(side, col)
+}
+
+function stepLabel(side: XiangqiSide, steps: number): string {
+  const n = Math.abs(steps)
+  return side === 'red' ? RED_NUM[9 - n]! : String(n)
+}
+
+function sameKindOnFile(
+  board: XiangqiBoard,
+  piece: XiangqiPiece,
+  col: number,
+): number[] {
+  const rows: number[] = []
+  for (let row = 0; row < XIANGQI_ROWS; row++) {
+    if (board[xiangqiIndex(row, col)] === piece) rows.push(row)
+  }
+  return rows
+}
+
+/** JJ 风格记谱，如「炮二平五」「马8进7」 */
+export function formatMove(
+  board: XiangqiBoard,
+  move: XiangqiMove,
+): string {
+  const piece = board[move.from]
+  if (!piece) return ''
+  const side = pieceSide(piece)
+  const kind = pieceKind(piece)
+  const from = xiangqiRowCol(move.from)
+  const to = xiangqiRowCol(move.to)
+  const name = PIECE_LABEL[piece]
+  const twins = sameKindOnFile(board, piece, from.col)
+  let prefix = name + fileLabel(side, from.col)
+  if (twins.length >= 2) {
+    const ordered =
+      side === 'red'
+        ? twins.slice().sort((a, b) => a - b)
+        : twins.slice().sort((a, b) => b - a)
+    const rank = ordered.indexOf(from.row)
+    if (twins.length === 2) prefix = (rank === 0 ? '前' : '后') + name
+    else if (rank === 0) prefix = '前' + name
+    else if (rank === twins.length - 1) prefix = '后' + name
+    else prefix = '中' + name
+  }
+
+  const forward = side === 'red' ? to.row < from.row : to.row > from.row
+  const backward = side === 'red' ? to.row > from.row : to.row < from.row
+  if (to.row === from.row) {
+    return `${prefix}平${destFileLabel(side, to.col)}`
+  }
+  const verb = forward ? '进' : backward ? '退' : '平'
+  if (kind === 'n' || kind === 'b' || kind === 'a') {
+    return `${prefix}${verb}${destFileLabel(side, to.col)}`
+  }
+  return `${prefix}${verb}${stepLabel(side, to.row - from.row)}`
+}
+
+export function sideForPlayer(
+  redPlayer: 'her' | 'me',
+  who: 'her' | 'me',
+): XiangqiSide {
+  return who === redPlayer ? 'red' : 'black'
+}
