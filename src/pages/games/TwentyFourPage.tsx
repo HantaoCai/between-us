@@ -40,7 +40,7 @@ import {
 } from '../../lib/twentyFour'
 
 const RULE =
-  '四张牌拖到一起叠上，选出能算出的数字，重复到得到 24。先算出 24 的人拿下这一题，先到 3 分赢。'
+  '四张牌拖到一起叠上，选出能算出的数字，重复到得到 24。先算出 24 的人拿下这一题，先到 7 分赢。'
 
 type Phase = 'lobby' | 'wait' | 'play' | 'done'
 type Stage = 'play' | 'reveal' | 'done'
@@ -793,7 +793,7 @@ export function TwentyFourPage() {
             detail={
               peerWho
                 ? `${aboutLabel(who)} vs ${aboutLabel(peerWho)}`
-                : '四张牌 · 先到 3 分'
+                : `四张牌 · 先到 ${TWENTY_FOUR_WIN} 分`
             }
           />
           {!spectating && isHost ? (
@@ -941,8 +941,8 @@ export function TwentyFourPage() {
             <div className="quiz-again">
               <p className="tf-done">
                 {score[who] > (peerWho ? score[peerWho] : 0)
-                  ? '你先到 3 分'
-                  : `${peerName}先到 3 分`}
+                  ? `你先到 ${TWENTY_FOUR_WIN} 分`
+                  : `${peerName}先到 ${TWENTY_FOUR_WIN} 分`}
               </p>
               {!rematch.ask && (busy || awaitNew) ? (
                 <p className="text-center text-sm text-[var(--ink-soft)]">
@@ -966,7 +966,6 @@ export function TwentyFourPage() {
 
       {combo ? (
         <div className="tf-combo" role="dialog" aria-label="选择叠出来的数字">
-          <p className="tf-combo-lead">叠在一起，能得到</p>
           <div className="tf-combo-grid">
             {combo.options.map((opt) => (
               <button
@@ -975,8 +974,7 @@ export function TwentyFourPage() {
                 className="tf-combo-btn"
                 onClick={() => pickCombo(opt)}
               >
-                <strong>{formatTwentyFourValue(opt.n, opt.d)}</strong>
-                <span>{presentTwentyFourExpr(opt.tile.expr)}</span>
+                {formatTwentyFourValue(opt.n, opt.d)}
               </button>
             ))}
           </div>

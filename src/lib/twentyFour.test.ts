@@ -88,9 +88,16 @@ describe('listTwentyFourCombos', () => {
 })
 
 describe('presentTwentyFourExpr', () => {
-  it('strips outer parentheses and spaces operators', () => {
-    expect(presentTwentyFourExpr('(8÷(3-8÷3))')).toBe('8 ÷ (3 - 8 ÷ 3)')
-    expect(presentTwentyFourExpr('((6+6)+(6+6))')).toBe('(6 + 6) + (6 + 6)')
+  it('drops parentheses that do not change the result', () => {
+    expect(presentTwentyFourExpr('((11+7)+(10-4))')).toBe('11 + 7 + 10 - 4')
+    expect(presentTwentyFourExpr('((6+6)+(6+6))')).toBe('6 + 6 + 6 + 6')
+    expect(presentTwentyFourExpr('((8-3)-1)')).toBe('8 - 3 - 1')
+  })
 
+  it('keeps parentheses that change meaning', () => {
+    expect(presentTwentyFourExpr('(8÷(3-8÷3))')).toBe('8 ÷ (3 - 8 ÷ 3)')
+    expect(presentTwentyFourExpr('(12-(2×(7-13)))')).toBe('12 - 2 × (7 - 13)')
+    expect(presentTwentyFourExpr('(8-(3-1))')).toBe('8 - (3 - 1)')
+    expect(presentTwentyFourExpr('((8+10)÷3)')).toBe('(8 + 10) ÷ 3')
   })
 })

@@ -6614,13 +6614,6 @@ a.game-lobby-ghost {
   box-shadow: 0 12px 28px rgba(40, 25, 10, 0.12);
 }
 
-.tf-combo-lead {
-  margin: 0 0 0.55rem;
-  text-align: center;
-  font-size: 0.82rem;
-  color: var(--ink-soft);
-}
-
 .tf-combo-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -6630,27 +6623,16 @@ a.game-lobby-ghost {
 
 .tf-combo-btn {
   display: flex;
-  min-height: 3.4rem;
-  flex-direction: column;
+  min-height: 3.1rem;
   align-items: center;
   justify-content: center;
-  gap: 0.15rem;
   border: none;
   border-radius: 0.85rem;
   background: white;
   color: var(--ink);
-  cursor: pointer;
-}
-
-.tf-combo-btn strong {
   font-family: var(--font-display);
-  font-size: 1.2rem;
-  font-weight: 500;
-}
-
-.tf-combo-btn span {
-  color: var(--ink-soft);
-  font-size: 0.62rem;
+  font-size: 1.25rem;
+  cursor: pointer;
 }
 
 .tf-reveal {

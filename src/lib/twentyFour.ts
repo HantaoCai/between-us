@@ -1,7 +1,7 @@
 /** 24 点：四张牌、每张用一次，用加减乘除算出 24 */
 
 export const TWENTY_FOUR_TARGET = 24
-export const TWENTY_FOUR_WIN = 3
+export const TWENTY_FOUR_WIN = 7
 export const TWENTY_FOUR_CARD_MIN = 1
 export const TWENTY_FOUR_CARD_MAX = 13
 
@@ -185,8 +185,100 @@ function tidyExpr(expr: string): string {
   return next
 }
 
-/** 把过程算式整理成可读形式 */
+type ExprAst =
+  | { kind: 'num'; value: number }
+  | { kind: 'bin'; op: TwentyFourOp; left: ExprAst; right: ExprAst }
+
+function opPrec(op: TwentyFourOp): number {
+  return op === '+' || op === '-' ? 1 : 2
+}
+
+function parseExprAst(tokens: Token[]): ExprAst | null {
+  let pos = 0
+
+  function peek(): Token | undefined {
+    return tokens[pos]
+  }
+
+  function eat(): Token | undefined {
+    const tok = tokens[pos]
+    pos += 1
+    return tok
+  }
+
+  function parseFactor(): ExprAst | null {
+    const tok = peek()
+    if (!tok) return null
+    if (tok.kind === 'num') {
+      eat()
+      return { kind: 'num', value: tok.value }
+    }
+    if (tok.kind === 'lp') {
+      eat()
+      const inner = parseAdd()
+      const close = eat()
+      if (!inner || !close || close.kind !== 'rp') return null
+      return inner
+    }
+    return null
+  }
+
+  function parseMul(): ExprAst | null {
+    let left = parseFactor()
+    if (!left) return null
+    while (peek()?.kind === 'op') {
+      const op = (peek() as { kind: 'op'; value: TwentyFourOp }).value
+      if (op !== '×' && op !== '÷') break
+      eat()
+      const right = parseFactor()
+      if (!right) return null
+      left = { kind: 'bin', op, left, right }
+    }
+    return left
+  }
+
+  function parseAdd(): ExprAst | null {
+    let left = parseMul()
+    if (!left) return null
+    while (peek()?.kind === 'op') {
+      const op = (peek() as { kind: 'op'; value: TwentyFourOp }).value
+      if (op !== '+' && op !== '-') break
+      eat()
+      const right = parseMul()
+      if (!right) return null
+      left = { kind: 'bin', op, left, right }
+    }
+    return left
+  }
+
+  const result = parseAdd()
+  if (!result || pos !== tokens.length) return null
+  return result
+}
+
+function printExprAst(
+  node: ExprAst,
+  parentOp?: TwentyFourOp,
+  side?: 'left' | 'right',
+): string {
+  if (node.kind === 'num') return String(node.value)
+  const inner = `${printExprAst(node.left, node.op, 'left')} ${node.op} ${printExprAst(node.right, node.op, 'right')}`
+  if (!parentOp) return inner
+  const childPrec = opPrec(node.op)
+  const parentPrec = opPrec(parentOp)
+  const needParens =
+    childPrec < parentPrec ||
+    (childPrec === parentPrec &&
+      side === 'right' &&
+      (parentOp === '-' || parentOp === '÷'))
+  return needParens ? `(${inner})` : inner
+}
+
+/** 把过程算式整理成可读形式，只保留会改变运算顺序的括号 */
 export function presentTwentyFourExpr(expr: string): string {
+  const tokens = tokenize(expr)
+  const ast = tokens ? parseExprAst(tokens) : null
+  if (ast) return printExprAst(ast)
   return tidyExpr(expr).replace(/([+\-×÷])/g, ' $1 ').replace(/\s+/g, ' ').trim()
 }
 
