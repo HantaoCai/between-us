@@ -6524,7 +6524,72 @@ a.game-lobby-ghost {
 .tf-match {
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.75rem;
+}
+
+.tf-score {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+
+.tf-score-card {
+  padding: 0.72rem 0.8rem 0.68rem;
+  border-radius: 1.05rem;
+  background: color-mix(in srgb, white 82%, var(--foam));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--leaf) 12%, transparent),
+    0 8px 18px rgba(40, 25, 10, 0.04);
+}
+
+.tf-score-card.is-me {
+  box-shadow:
+    inset 3px 0 0 var(--leaf),
+    inset 0 0 0 1px color-mix(in srgb, var(--leaf) 14%, transparent),
+    0 8px 18px rgba(40, 25, 10, 0.04);
+}
+
+.tf-score-card.is-peer {
+  box-shadow:
+    inset 3px 0 0 color-mix(in srgb, var(--sand) 80%, var(--cork-ink)),
+    inset 0 0 0 1px color-mix(in srgb, var(--sand) 28%, transparent),
+    0 8px 18px rgba(40, 25, 10, 0.04);
+}
+
+.tf-score-name {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  color: var(--ink-soft);
+}
+
+.tf-score-value {
+  margin: 0.12rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.85rem;
+  line-height: 1;
+  color: var(--ink);
+}
+
+.tf-score-pips {
+  display: flex;
+  gap: 0.22rem;
+  margin-top: 0.48rem;
+}
+
+.tf-score-pip {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.tf-score-card.is-me .tf-score-pip.is-on {
+  background: var(--leaf);
+}
+
+.tf-score-card.is-peer .tf-score-pip.is-on {
+  background: color-mix(in srgb, var(--sand) 55%, var(--cork-ink));
 }
 
 .tf-round,
@@ -6536,17 +6601,23 @@ a.game-lobby-ghost {
   color: var(--ink-soft);
 }
 
+.tf-round {
+  letter-spacing: 0.08em;
+}
+
 .tf-board {
   position: relative;
   height: min(58vh, 26.5rem);
   overflow: hidden;
-  border-radius: 1.25rem;
+  border-radius: 1.35rem;
   background:
-    radial-gradient(circle at 20% 18%, rgba(255, 255, 255, 0.55), transparent 36%),
-    linear-gradient(165deg, #e7efe8, #d5e2d8);
+    radial-gradient(ellipse at 50% 8%, rgba(255, 255, 255, 0.42), transparent 52%),
+    radial-gradient(circle at 18% 82%, rgba(47, 93, 74, 0.08), transparent 34%),
+    linear-gradient(180deg, #dce8df 0%, #c9d8cc 100%);
   box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--leaf) 14%, transparent),
-    0 10px 24px rgba(40, 25, 10, 0.06);
+    inset 0 0 0 9px color-mix(in srgb, #b7c9bb 78%, #8aa392),
+    inset 0 0 0 10px color-mix(in srgb, var(--leaf) 24%, transparent),
+    0 16px 30px rgba(40, 25, 10, 0.08);
   touch-action: none;
 }
 
@@ -6558,13 +6629,15 @@ a.game-lobby-ghost {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.2rem;
+  gap: 0.22rem;
   border: none;
   border-radius: 0.95rem;
-  background: #f7f1e4;
+  background:
+    linear-gradient(180deg, #fffdf8 0%, #f3ead6 100%);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.7) inset,
-    0 8px 16px rgba(40, 25, 10, 0.12);
+    0 1px 0 rgba(255, 255, 255, 0.92) inset,
+    0 0 0 1px color-mix(in srgb, var(--sand) 48%, transparent),
+    0 10px 18px rgba(40, 25, 10, 0.14);
   color: var(--ink);
   cursor: grab;
   touch-action: none;
@@ -6574,17 +6647,19 @@ a.game-lobby-ghost {
 .tf-tile:active {
   cursor: grabbing;
   z-index: 3;
+  transform: scale(1.03);
 }
 
 .tf-tile.is-hot {
   box-shadow:
     0 0 0 2px var(--leaf),
-    0 8px 16px rgba(40, 25, 10, 0.12);
+    0 1px 0 rgba(255, 255, 255, 0.92) inset,
+    0 10px 18px rgba(40, 25, 10, 0.14);
 }
 
 .tf-tile-value {
   font-family: var(--font-display);
-  font-size: 1.7rem;
+  font-size: 1.78rem;
   line-height: 1;
 }
 
@@ -6605,45 +6680,70 @@ a.game-lobby-ghost {
 
 .tf-combo {
   position: sticky;
-  bottom: 0.4rem;
-  z-index: 5;
-  margin-top: 0.4rem;
-  padding: 0.85rem 0.75rem 0.7rem;
-  border-radius: 1.1rem;
-  background: color-mix(in srgb, var(--foam) 92%, white);
-  box-shadow: 0 12px 28px rgba(40, 25, 10, 0.12);
+  bottom: calc(2.85rem + var(--safe-bottom));
+  z-index: 50;
+  margin-top: 0.45rem;
+  padding: 0.9rem 0.8rem 0.75rem;
+  border-radius: 1.2rem;
+  background: color-mix(in srgb, white 88%, var(--foam));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--leaf) 14%, transparent),
+    0 14px 30px rgba(40, 25, 10, 0.12);
 }
 
 .tf-combo-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.4rem;
-  margin-bottom: 0.55rem;
+  gap: 0.45rem;
+  margin-bottom: 0.6rem;
 }
 
 .tf-combo-btn {
   display: flex;
-  min-height: 3.1rem;
+  min-height: 3.2rem;
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 0.85rem;
-  background: white;
+  border-radius: 0.9rem;
+  background: linear-gradient(180deg, #fffdf8, #f4ead8);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--sand) 42%, transparent),
+    0 4px 10px rgba(40, 25, 10, 0.06);
   color: var(--ink);
   font-family: var(--font-display);
-  font-size: 1.25rem;
+  font-size: 1.35rem;
   cursor: pointer;
 }
 
+.tf-combo-btn:active {
+  transform: scale(0.98);
+}
+
+.tf-combo-cancel {
+  width: 100%;
+}
+
 .tf-reveal {
-  padding: 1.4rem 0.6rem 0.4rem;
+  padding: 1.25rem 1rem 1.05rem;
+  border-radius: 1.25rem;
+  background: color-mix(in srgb, white 80%, var(--foam));
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--leaf) 14%, transparent),
+    0 12px 24px rgba(40, 25, 10, 0.05);
   text-align: center;
+}
+
+.tf-reveal-kicker {
+  margin: 0 0 0.35rem;
+  font-size: 0.7rem;
+  letter-spacing: 0.18em;
+  color: var(--ink-soft);
 }
 
 .tf-reveal-badge {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.45rem;
+  font-size: 1.55rem;
   color: var(--ink);
 }
 
@@ -6657,6 +6757,55 @@ a.game-lobby-ghost {
   margin: 0.45rem 0 0;
   font-size: 0.82rem;
   color: var(--ink-soft);
+}
+
+.tf-ready {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+
+.tf-ready-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.tf-ready-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.7rem;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 6%, white);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+}
+
+.tf-ready-chip.is-on {
+  background: color-mix(in srgb, var(--leaf) 16%, white);
+  color: var(--leaf);
+}
+
+.tf-ready-btn {
+  width: 100%;
+}
+
+@media (max-width: 639px) {
+  .tf-board {
+    height: min(52vh, 22.5rem);
+  }
+
+  .tf-score-value {
+    font-size: 1.65rem;
+  }
+
+  .tf-combo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @keyframes eats-spark {

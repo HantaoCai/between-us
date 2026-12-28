@@ -49,6 +49,8 @@ type Score = Record<NoteAbout, number>
 
 type PlacedTile = TwentyFourTile & { x: number; y: number }
 
+type ReadyNext = Record<NoteAbout, boolean>
+
 type SyncMsg = {
   type: 'sync'
   seq: number
@@ -60,6 +62,7 @@ type SyncMsg = {
   stage: Stage
   winner: NoteAbout | null
   winExpr: string
+  readyNext?: ReadyNext
 }
 
 type Msg =
@@ -69,9 +72,10 @@ type Msg =
   | SyncMsg
   | { type: 'solved'; seq: number; round: number; expr: string }
   | { type: 'skip'; seq: number; round: number }
+  | { type: 'ready-next'; who: NoteAbout }
 
 const ZERO: Score = { her: 0, me: 0 }
-const REVEAL_MS = 2800
+const ZERO_READY: ReadyNext = { her: false, me: false }
 const TILE_W = 76
 const TILE_H = 96
 
@@ -107,7 +111,20 @@ function isSync(raw: Msg): raw is SyncMsg {
     return false
   }
   if (msg.winner != null && !isAbout(msg.winner)) return false
-  return typeof msg.winExpr === 'string' && msg.winExpr.length <= 80
+  if (typeof msg.winExpr !== 'string' || msg.winExpr.length > 80) return false
+  if (msg.readyNext != null && !readReadyNext(msg.readyNext)) return false
+  return true
+}
+
+function readReadyNext(raw: unknown): ReadyNext | null {
+  if (!raw || typeof raw !== 'object') return null
+  const rec = raw as { her?: unknown; me?: unknown }
+  if (typeof rec.her !== 'boolean' || typeof rec.me !== 'boolean') return null
+  return { her: rec.her, me: rec.me }
+}
+
+function inferReadyNext(raw: unknown): ReadyNext {
+  return readReadyNext(raw) ?? { ...ZERO_READY }
 }
 
 function scatterTiles(cards: readonly number[]): PlacedTile[] {
@@ -175,6 +192,7 @@ export function TwentyFourPage() {
   const [iSkipped, setISkipped] = useState(false)
   const [peerSkipped, setPeerSkipped] = useState(false)
   const [waitingHost, setWaitingHost] = useState(false)
+  const [readyNext, setReadyNext] = useState<ReadyNext>(ZERO_READY)
 
   const sessionRef = useRef<RoomSession | null>(null)
   const whoRef = useRef(who)
@@ -194,7 +212,7 @@ export function TwentyFourPage() {
   const myExprRef = useRef('')
   const iSkippedRef = useRef(false)
   const peerSkippedRef = useRef(false)
-  const revealTimer = useRef(0)
+  const readyNextRef = useRef<ReadyNext>(ZERO_READY)
   const tileSeq = useRef(0)
   const boardRef = useRef<HTMLDivElement | null>(null)
   const tilesRef = useRef<PlacedTile[]>([])
@@ -222,6 +240,7 @@ export function TwentyFourPage() {
   peerSkippedRef.current = peerSkipped
   spectatingRef.current = spectating
   tilesRef.current = tiles
+  readyNextRef.current = readyNext
 
   const leavingHubRef = useRef(false)
 
@@ -268,7 +287,6 @@ export function TwentyFourPage() {
   })
 
   usePeerSessionGuard(sessionRef, () => true)
-  useEffect(() => () => window.clearTimeout(revealTimer.current), [])
 
   useFlushPeerRoomOnLeave(phase !== 'lobby' && !!code, () => {
     if (!code) return null
@@ -298,6 +316,7 @@ export function TwentyFourPage() {
       stage: stageRef.current,
       winner: winnerRef.current,
       winExpr: winExprRef.current,
+      readyNext: { ...readyNextRef.current },
     }
   }
 
@@ -320,6 +339,8 @@ export function TwentyFourPage() {
     setPeerSkipped(false)
     peerSkippedRef.current = false
     setWaitingHost(false)
+    readyNextRef.current = { ...ZERO_READY }
+    setReadyNext({ ...ZERO_READY })
   }
 
   function applySync(msg: SyncMsg) {
@@ -332,6 +353,9 @@ export function TwentyFourPage() {
     stageRef.current = msg.stage
     winnerRef.current = msg.winner
     winExprRef.current = msg.winExpr
+    const nextReady =
+      msg.stage === 'reveal' ? inferReadyNext(msg.readyNext) : { ...ZERO_READY }
+    readyNextRef.current = nextReady
     const nextScore = { her: msg.her, me: msg.me }
     scoreRef.current = nextScore
     setCards(msg.cards)
@@ -340,6 +364,7 @@ export function TwentyFourPage() {
     setStage(msg.stage)
     setWinner(msg.winner)
     setWinExpr(msg.winExpr)
+    setReadyNext(nextReady)
     setScore(nextScore)
     setAwaitNew(false)
     if (msg.stage !== 'play') setCombo(null)
@@ -351,23 +376,6 @@ export function TwentyFourPage() {
     }
     setPhase('play')
     phaseRef.current = 'play'
-  }
-
-  function scheduleNextRound() {
-    window.clearTimeout(revealTimer.current)
-    revealTimer.current = window.setTimeout(() => {
-      if (!isHostRef.current) return
-      if (stageRef.current !== 'reveal') return
-      if (isTwentyFourWinScore(scoreRef.current.her, scoreRef.current.me)) {
-        stageRef.current = 'done'
-        setStage('done')
-        setPhase('done')
-        phaseRef.current = 'done'
-        sendSync()
-        return
-      }
-      dealRound(roundRef.current + 1, scoreRef.current)
-    }, REVEAL_MS)
   }
 
   function dealRound(nextRound: number, nextScore: Score) {
@@ -384,10 +392,37 @@ export function TwentyFourPage() {
       stage: 'play',
       winner: null,
       winExpr: '',
+      readyNext: { ...ZERO_READY },
     }
     pendingSyncRef.current = msg
     applySync(msg)
     sendSync()
+  }
+
+  function hostEnsureDealIfReady() {
+    if (!isHostRef.current) return
+    if (stageRef.current !== 'reveal') return
+    if (isTwentyFourWinScore(scoreRef.current.her, scoreRef.current.me)) return
+    if (!readyNextRef.current.her || !readyNextRef.current.me) return
+    dealRound(roundRef.current + 1, scoreRef.current)
+  }
+
+  function hostReadyNext(whoReady: NoteAbout) {
+    if (!isHostRef.current) return
+    if (stageRef.current !== 'reveal') return
+    if (isTwentyFourWinScore(scoreRef.current.her, scoreRef.current.me)) return
+    if (readyNextRef.current[whoReady]) {
+      hostEnsureDealIfReady()
+      return
+    }
+    const nextReady = { ...readyNextRef.current, [whoReady]: true }
+    readyNextRef.current = nextReady
+    setReadyNext(nextReady)
+    seqRef.current += 1
+    const snap = snapshot()
+    if (snap) pendingSyncRef.current = snap
+    sendSync()
+    hostEnsureDealIfReady()
   }
 
   function finishRound(nextWinner: NoteAbout | null, expr: string) {
@@ -408,11 +443,11 @@ export function TwentyFourPage() {
       stage: done ? 'done' : 'reveal',
       winner: nextWinner,
       winExpr: expr,
+      readyNext: { ...ZERO_READY },
     }
     pendingSyncRef.current = msg
     applySync(msg)
     sendSync()
-    if (!done) scheduleNextRound()
   }
 
   function onRoomOpen() {
@@ -467,7 +502,26 @@ export function TwentyFourPage() {
     }
     if (msg.type === 'sync') {
       if (!isSync(msg)) return
+      const wasReady = readyNextRef.current[whoRef.current]
       applySync(msg)
+      if (
+        wasReady &&
+        msg.stage === 'reveal' &&
+        !inferReadyNext(msg.readyNext)[whoRef.current]
+      ) {
+        const me = whoRef.current
+        const restored = { ...readyNextRef.current, [me]: true }
+        readyNextRef.current = restored
+        setReadyNext(restored)
+        sessionRef.current?.sendReliable({ type: 'ready-next', who: me })
+      }
+      return
+    }
+    if (msg.type === 'ready-next') {
+      if (!sessionRef.current?.isHost) return
+      if (!isAbout(msg.who)) return
+      hostReadyNext(msg.who)
+      hostEnsureDealIfReady()
       return
     }
     if (msg.type === 'solved') {
@@ -513,7 +567,6 @@ export function TwentyFourPage() {
       return
     }
     const epoch = getHubNavEpoch()
-    window.clearTimeout(revealTimer.current)
     if (epoch !== getHubNavEpoch()) {
       setError('对方已回大厅')
       return
@@ -568,6 +621,16 @@ export function TwentyFourPage() {
         round: roundRef.current,
       })
     }
+    if (stageRef.current === 'reveal' && readyNextRef.current[whoRef.current]) {
+      if (sessionRef.current?.isHost) {
+        hostEnsureDealIfReady()
+      } else {
+        sessionRef.current?.sendReliable({
+          type: 'ready-next',
+          who: whoRef.current,
+        })
+      }
+    }
     return true
   }
 
@@ -582,6 +645,29 @@ export function TwentyFourPage() {
     const id = window.setInterval(tick, 1600)
     return () => window.clearInterval(id)
   }, [isHost, phase, cards])
+
+  const readyWaiting =
+    !spectating &&
+    phase === 'play' &&
+    stage === 'reveal' &&
+    !!readyNext[who]
+
+  useEffect(() => {
+    if (!readyWaiting) return
+    const nudge = () => {
+      const session = sessionRef.current
+      if (!session?.conn?.open) return
+      if (session.isHost) {
+        hostEnsureDealIfReady()
+        return
+      }
+      session.sendReliable({ type: 'need-sync' })
+      session.sendReliable({ type: 'ready-next', who: whoRef.current })
+    }
+    nudge()
+    const timer = window.setInterval(nudge, 2000)
+    return () => window.clearInterval(timer)
+  }, [readyWaiting])
 
   function twentyFourHandlers(): RoomHandlers {
     return {
@@ -609,8 +695,23 @@ export function TwentyFourPage() {
   }
 
   function goHub() {
-    window.clearTimeout(revealTimer.current)
     void peer.leave()
+  }
+
+  function readyForNext() {
+    if (spectatingRef.current) return
+    if (stageRef.current !== 'reveal') return
+    if (phaseRef.current === 'done') return
+    if (readyNextRef.current[whoRef.current]) return
+    const me = whoRef.current
+    if (isHostRef.current) {
+      hostReadyNext(me)
+      return
+    }
+    const optimistic = { ...readyNextRef.current, [me]: true }
+    readyNextRef.current = optimistic
+    setReadyNext(optimistic)
+    sessionRef.current?.sendReliable({ type: 'ready-next', who: me })
   }
 
   function submitSolve(expr: string) {
@@ -792,6 +893,8 @@ export function TwentyFourPage() {
   const lastTile = tiles.length === 1 ? tiles[0] : null
   const missTwenty =
     !!lastTile && !isTwentyFourValue(lastTile.n, lastTile.d) && stage === 'play'
+  const oppReady = peerWho ? readyNext[peerWho] : false
+  const myReady = readyNext[who]
 
   return (
     <GameShell
@@ -847,16 +950,34 @@ export function TwentyFourPage() {
       {inMatch && cards ? (
         <div className="tf-match">
           {spectating ? <SpectatorBanner /> : null}
-          <div className="quiz-race">
-            <div className="quiz-race-card is-me">
-              <p className="text-xs text-[var(--ink-soft)]">{aboutLabel(who)}</p>
-              <p className="font-display text-2xl text-[var(--ink)]">{score[who]}</p>
+          <div className="tf-score">
+            <div className="tf-score-card is-me">
+              <p className="tf-score-name">{aboutLabel(who)}</p>
+              <p className="tf-score-value">{score[who]}</p>
+              <div className="tf-score-pips" aria-hidden>
+                {Array.from({ length: TWENTY_FOUR_WIN }, (_, i) => (
+                  <span
+                    key={`me-${i}`}
+                    className={i < score[who] ? 'tf-score-pip is-on' : 'tf-score-pip'}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="quiz-race-card is-peer">
-              <p className="text-xs text-[var(--ink-soft)]">{peerName}</p>
-              <p className="font-display text-2xl text-[var(--ink)]">
-                {peerWho ? score[peerWho] : 0}
-              </p>
+            <div className="tf-score-card is-peer">
+              <p className="tf-score-name">{peerName}</p>
+              <p className="tf-score-value">{peerWho ? score[peerWho] : 0}</p>
+              <div className="tf-score-pips" aria-hidden>
+                {Array.from({ length: TWENTY_FOUR_WIN }, (_, i) => (
+                  <span
+                    key={`peer-${i}`}
+                    className={
+                      i < (peerWho ? score[peerWho] : 0)
+                        ? 'tf-score-pip is-on'
+                        : 'tf-score-pip'
+                    }
+                  />
+                ))}
+              </div>
             </div>
           </div>
           <p className="tf-round">
@@ -941,6 +1062,7 @@ export function TwentyFourPage() {
             </>
           ) : (
             <div className="tf-reveal" role="status">
+              <p className="tf-reveal-kicker">本题揭晓</p>
               <p className="tf-reveal-badge">
                 {winner
                   ? winner === who
@@ -959,7 +1081,34 @@ export function TwentyFourPage() {
                 </p>
               ) : null}
               {phase !== 'done' ? (
-                <p className="tf-hint">下一题马上开始</p>
+                <div className="tf-ready">
+                  <div className="tf-ready-status">
+                    <span className={myReady ? 'tf-ready-chip is-on' : 'tf-ready-chip'}>
+                      {aboutLabel(who)}
+                      {myReady ? ' 已确认' : ' 未确认'}
+                    </span>
+                    <span className={oppReady ? 'tf-ready-chip is-on' : 'tf-ready-chip'}>
+                      {peerName}
+                      {oppReady ? ' 已确认' : ' 未确认'}
+                    </span>
+                  </div>
+                  {!spectating ? (
+                    <button
+                      type="button"
+                      className="game-btn game-btn-leaf tf-ready-btn"
+                      disabled={busy || myReady}
+                      onClick={readyForNext}
+                    >
+                      {myReady
+                        ? oppReady
+                          ? '发牌中…'
+                          : '等对方确认'
+                        : '下一把'}
+                    </button>
+                  ) : (
+                    <p className="tf-hint">旁观中，等双方确认下一把</p>
+                  )}
+                </div>
               ) : null}
             </div>
           )}
@@ -1007,7 +1156,7 @@ export function TwentyFourPage() {
           </div>
           <button
             type="button"
-            className="game-btn game-btn-ghost game-btn-sm"
+            className="game-btn game-btn-ghost game-btn-sm tf-combo-cancel"
             onClick={() => setCombo(null)}
           >
             先不叠
