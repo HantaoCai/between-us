@@ -43,13 +43,7 @@ export function createTwentyFourBotDriver(opts: {
     readyToken += 1
     clearTimers()
     const solution = solveTwentyFour(cards)
-    if (!solution) {
-      later(4000 + Math.floor(Math.random() * 2000), () => {
-        if (destroyed || token !== playToken) return
-        reply({ type: 'skip', seq, round })
-      })
-      return
-    }
+    if (!solution) return
     const think = 14000 + Math.floor(Math.random() * 8000)
     later(think, () => {
       if (destroyed || token !== playToken) return

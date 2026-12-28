@@ -71,7 +71,6 @@ type Msg =
   | { type: 'need-sync' }
   | SyncMsg
   | { type: 'solved'; seq: number; round: number; expr: string }
-  | { type: 'skip'; seq: number; round: number }
   | { type: 'ready-next'; who: NoteAbout }
 
 const ZERO: Score = { her: 0, me: 0 }
@@ -189,8 +188,6 @@ export function TwentyFourPage() {
     options: TwentyFourCombo[]
   } | null>(null)
   const [myExpr, setMyExpr] = useState('')
-  const [iSkipped, setISkipped] = useState(false)
-  const [peerSkipped, setPeerSkipped] = useState(false)
   const [waitingHost, setWaitingHost] = useState(false)
   const [readyNext, setReadyNext] = useState<ReadyNext>(ZERO_READY)
 
@@ -210,8 +207,6 @@ export function TwentyFourPage() {
   const winExprRef = useRef('')
   const pendingSyncRef = useRef<SyncMsg | null>(null)
   const myExprRef = useRef('')
-  const iSkippedRef = useRef(false)
-  const peerSkippedRef = useRef(false)
   const readyNextRef = useRef<ReadyNext>(ZERO_READY)
   const tileSeq = useRef(0)
   const boardRef = useRef<HTMLDivElement | null>(null)
@@ -236,8 +231,6 @@ export function TwentyFourPage() {
   cardsRef.current = cards
   stageRef.current = stage
   myExprRef.current = myExpr
-  iSkippedRef.current = iSkipped
-  peerSkippedRef.current = peerSkipped
   spectatingRef.current = spectating
   tilesRef.current = tiles
   readyNextRef.current = readyNext
@@ -334,10 +327,6 @@ export function TwentyFourPage() {
     setCombo(null)
     setMyExpr('')
     myExprRef.current = ''
-    setISkipped(false)
-    iSkippedRef.current = false
-    setPeerSkipped(false)
-    peerSkippedRef.current = false
     setWaitingHost(false)
     readyNextRef.current = { ...ZERO_READY }
     setReadyNext({ ...ZERO_READY })
@@ -425,11 +414,11 @@ export function TwentyFourPage() {
     hostEnsureDealIfReady()
   }
 
-  function finishRound(nextWinner: NoteAbout | null, expr: string) {
+  function finishRound(nextWinner: NoteAbout, expr: string) {
     if (!isHostRef.current) return
     if (stageRef.current !== 'play') return
     const nextScore = { ...scoreRef.current }
-    if (nextWinner) nextScore[nextWinner] += 1
+    nextScore[nextWinner] += 1
     const done = isTwentyFourWinScore(nextScore.her, nextScore.me)
     seqRef.current += 1
     const msg: SyncMsg = {
@@ -535,15 +524,6 @@ export function TwentyFourPage() {
       finishRound(solver, msg.expr)
       return
     }
-    if (msg.type === 'skip') {
-      if (msg.seq !== seqRef.current || msg.round !== roundRef.current) return
-      if (stageRef.current !== 'play') return
-      peerSkippedRef.current = true
-      setPeerSkipped(true)
-      if (sessionRef.current?.isHost && iSkippedRef.current) {
-        finishRound(null, '')
-      }
-    }
   }
 
   function startMatch() {
@@ -612,13 +592,6 @@ export function TwentyFourPage() {
         seq: seqRef.current,
         round: roundRef.current,
         expr: myExprRef.current,
-      })
-    }
-    if (iSkippedRef.current) {
-      sessionRef.current?.sendReliable({
-        type: 'skip',
-        seq: seqRef.current,
-        round: roundRef.current,
       })
     }
     if (stageRef.current === 'reveal' && readyNextRef.current[whoRef.current]) {
@@ -734,19 +707,6 @@ export function TwentyFourPage() {
     })
   }
 
-  function skipRound() {
-    if (spectatingRef.current) return
-    if (stageRef.current !== 'play' || myExprRef.current || iSkippedRef.current) return
-    setISkipped(true)
-    iSkippedRef.current = true
-    sessionRef.current?.sendReliable({
-      type: 'skip',
-      seq: seqRef.current,
-      round: roundRef.current,
-    })
-    if (isHostRef.current && peerSkippedRef.current) finishRound(null, '')
-  }
-
   function boardSize() {
     const box = boardRef.current?.getBoundingClientRect()
     return { w: box?.width ?? 320, h: box?.height ?? 360 }
@@ -796,8 +756,7 @@ export function TwentyFourPage() {
     if (
       spectatingRef.current ||
       stageRef.current !== 'play' ||
-      myExprRef.current ||
-      iSkippedRef.current
+      myExprRef.current
     ) {
       return
     }
@@ -820,7 +779,7 @@ export function TwentyFourPage() {
   }
 
   function onTilePointerDown(e: ReactPointerEvent<HTMLButtonElement>, id: string) {
-    if (spectating || stage !== 'play' || myExpr || iSkipped || combo) return
+    if (spectating || stage !== 'play' || myExpr || combo) return
     const tile = tilesRef.current.find((t) => t.id === id)
     const board = boardRef.current
     if (!tile || !board) return
@@ -889,7 +848,7 @@ export function TwentyFourPage() {
 
   const inMatch = phase === 'play' || phase === 'done'
   const peerName = peerWho ? aboutLabel(peerWho) : '对方'
-  const locked = spectating || stage !== 'play' || !!myExpr || iSkipped
+  const locked = spectating || stage !== 'play' || !!myExpr
   const lastTile = tiles.length === 1 ? tiles[0] : null
   const missTwenty =
     !!lastTile && !isTwentyFourValue(lastTile.n, lastTile.d) && stage === 'play'
@@ -1023,13 +982,9 @@ export function TwentyFourPage() {
                   ? waitingHost
                     ? '算出 24 了，等确认…'
                     : `${presentTwentyFourExpr(myExpr)} = 24`
-                  : iSkipped
-                    ? peerSkipped
-                      ? '双方都跳过了'
-                      : `已跳过，等${peerName}…`
-                    : missTwenty
-                      ? `现在是 ${formatTwentyFourValue(lastTile!.n, lastTile!.d)}，还不是 24`
-                      : '把一张牌拖到另一张上，选出能得到的数字'}
+                  : missTwenty
+                    ? `现在是 ${formatTwentyFourValue(lastTile!.n, lastTile!.d)}，还不是 24`
+                    : '把一张牌拖到另一张上，选出能得到的数字'}
               </p>
               {!spectating ? (
                 <div className="tf-actions">
@@ -1049,14 +1004,6 @@ export function TwentyFourPage() {
                   >
                     重来
                   </button>
-                  <button
-                    type="button"
-                    className="game-btn game-btn-ghost game-btn-sm"
-                    disabled={locked}
-                    onClick={skipRound}
-                  >
-                    跳过
-                  </button>
                 </div>
               ) : null}
             </>
@@ -1064,11 +1011,7 @@ export function TwentyFourPage() {
             <div className="tf-reveal" role="status">
               <p className="tf-reveal-kicker">本题揭晓</p>
               <p className="tf-reveal-badge">
-                {winner
-                  ? winner === who
-                    ? '你先算出 24'
-                    : `${peerName}先算出 24`
-                  : '这题没人算出'}
+                {winner === who ? '你先算出 24' : `${peerName}先算出 24`}
               </p>
               {winExpr ? (
                 <p className="tf-reveal-expr">
