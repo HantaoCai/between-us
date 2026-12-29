@@ -1792,25 +1792,28 @@ function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
   return (
     <section className="game-xq-record" aria-label="本局棋谱">
       <div className="game-xq-record-row game-xq-record-head" aria-hidden>
-        <span>回合</span>
         <span className="is-red">红方</span>
+        <span className="game-xq-record-round" />
         <span className="is-black">黑方</span>
       </div>
       <ol ref={listRef} className="game-xq-record-list" tabIndex={0}>
-        {rows.length === 0 ? <li className="game-xq-record-empty">还没开局</li> : null}
-        {rows.map((row) => (
-          <li key={row.round} className="game-xq-record-row">
-            <span className="game-xq-record-round">{row.round}</span>
-            {(['red', 'black'] as const).map((side) => (
-              <span
-                key={side}
-                className={`is-${side}${row === lastRow && side === lastSide ? ' is-current' : ''}`}
-              >
+        {rows.length === 0 ? <li className="game-xq-record-empty">静候落子</li> : null}
+        {rows.map((row) => {
+          const cell = (side: XiangqiSide) => (
+            <span className={`is-${side}`}>
+              <em className={row === lastRow && side === lastSide ? 'is-current' : undefined}>
                 {row[side] ?? ''}
-              </span>
-            ))}
-          </li>
-        ))}
+              </em>
+            </span>
+          )
+          return (
+            <li key={row.round} className="game-xq-record-row">
+              {cell('red')}
+              <span className="game-xq-record-round">{row.round}</span>
+              {cell('black')}
+            </li>
+          )
+        })}
       </ol>
     </section>
   )
