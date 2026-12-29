@@ -57,6 +57,9 @@ import { usePeerGameSession } from '../../lib/usePeerGameSession'
 import { assetUrl } from '../../lib/assetUrl'
 
 const RULE = '红先黑后。将死或困毙对方获胜。自己走完可申请悔棋，需对方同意；可认输。'
+const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
+const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
+const PIECE_CACHE = 'v=weibei2'
 
 type Phase = 'lobby' | 'wait' | 'play' | 'done'
 type EndReason = 'mate' | 'stalemate' | 'resign'
@@ -1196,6 +1199,9 @@ export function XiangqiPage() {
     return flip ? XIANGQI_CELLS - 1 - view : view
   }
 
+  const topFiles = flip ? [...RED_FILES].reverse() : BLACK_FILES
+  const bottomFiles = flip ? [...BLACK_FILES].reverse() : RED_FILES
+
   return (
     <GameShell
       title="象棋"
@@ -1305,6 +1311,11 @@ export function XiangqiPage() {
           </div>
 
           <div className="game-xq-board">
+            <div className="game-xq-files" aria-hidden>
+              {topFiles.map((label) => (
+                <span key={`top-${label}`}>{label}</span>
+              ))}
+            </div>
             <div className="game-xq-grid" role="grid" aria-label="象棋棋盘">
               <XiangqiLines flip={flip} />
               {Array.from({ length: XIANGQI_CELLS }, (_, view) => {
@@ -1355,7 +1366,7 @@ export function XiangqiPage() {
                           isCapture ? 'is-capture' : '',
                         ].join(' ')}
                         style={{
-                          backgroundImage: `url("${assetUrl(`games/xiangqi-pieces/${cell}.webp`)}")`,
+                          backgroundImage: `url("${assetUrl(`games/xiangqi-pieces/${cell}.webp`)}?${PIECE_CACHE}")`,
                         }}
                         aria-hidden
                       />
@@ -1363,6 +1374,11 @@ export function XiangqiPage() {
                   </button>
                 )
               })}
+            </div>
+            <div className="game-xq-files" aria-hidden>
+              {bottomFiles.map((label) => (
+                <span key={`bottom-${label}`}>{label}</span>
+              ))}
             </div>
           </div>
 
