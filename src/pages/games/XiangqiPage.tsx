@@ -98,7 +98,6 @@ const RULE =
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-jiang2'
-const PIECE_ORDER = 'rncabpk'
 const RECORD_KEY = 'between-us:xiangqi-record'
 const ADVICE_KEY = 'between-us:xiangqi-advice'
 
@@ -1600,17 +1599,6 @@ export function XiangqiPage() {
     return threatenedPieces(shown, shownSide)
   }, [shownLive, inSandbox, moveCount, mine, spectating, shown, shownSide])
 
-  const threatList = [...threats.keys()]
-    .map((at) => shown[at]!)
-    .sort((a, b) => PIECE_ORDER.indexOf(a[1]!) - PIECE_ORDER.indexOf(b[1]!))
-  const threatText =
-    threatList.length === 0
-      ? ''
-      : `${spectating || inSandbox ? `${sideLabel(shownSide)}的` : '你的'}${threatList
-          .slice(0, 4)
-          .map((piece) => PIECE_LABEL[piece])
-          .join('、')}${threatList.length > 4 ? `等${threatList.length}子` : ''}下一步可能被吃`
-
   const quietWarning = phase === 'play' && !over ? quietDrawWarning(history) : null
 
   function viewToBoard(view: number): number {
@@ -2073,12 +2061,6 @@ export function XiangqiPage() {
             {quietWarning && !undoAsk && !moveHint && !sandbox ? (
               <p className="game-xq-threat-hint game-xq-quiet-hint" role="status">
                 已连续 {quietWarning} 步未吃子，{XIANGQI_QUIET_DRAW} 步仍未吃子将判和
-              </p>
-            ) : null}
-
-            {threatText && !undoAsk && !moveHint && !adviceNow ? (
-              <p className="game-xq-threat-hint" role="status">
-                {threatText}
               </p>
             ) : null}
 
