@@ -36,7 +36,9 @@ import {
   chooseXiangqiOpening,
   XIANGQI_OPENINGS,
   xiangqiBookMove,
+  xiangqiOpeningPlan,
 } from './xiangqiOpening'
+import { parseTrickLine, XIANGQI_TRICK_LINES, xiangqiTrickBias, xiangqiTrickMove } from './xiangqiTricks'
 
 function put(board: XiangqiBoard, row: number, col: number, piece: XiangqiPiece) {
   board[xiangqiIndex(row, col)] = piece
@@ -483,7 +485,8 @@ describe('xiangqi opening book', () => {
         let board = initialXiangqiBoard()
         const history: XiangqiPlayed[] = []
         const choice = chooseXiangqiOpening(o.id, side)
-        const steps = o.id === 'ironChariot' ? 4 : 5
+        if (o.trick) continue
+        const steps = 5
         for (let i = 0; i < steps; i++) {
           const move = xiangqiBookMove(board, side, history, choice)
           expect(move, `${o.name} ${side} #${i}`).not.toBeNull()
@@ -491,7 +494,7 @@ describe('xiangqi opening book', () => {
           board = res.board
           history.push(res.played)
         }
-        if (steps === 5) expect(xiangqiBookMove(board, side, history, choice)).toBeNull()
+        expect(xiangqiBookMove(board, side, history, choice)).toBeNull()
       }
     }
   })
@@ -541,5 +544,96 @@ describe('xiangqi opening book', () => {
     const choice = chooseXiangqiOpening('central', 'red')
     const history: XiangqiPlayed[] = [{ from: 0, to: 1, piece: 'br', captured: 'rp' }]
     expect(xiangqiBookMove(board, 'red', history, choice)).toBeNull()
+  })
+})
+
+describe('xiangqi trick lines', () => {
+  const replay = (id: string, n: number, withAi: boolean) => {
+    const line = XIANGQI_TRICK_LINES[id]![n]!
+    const steps = parseTrickLine(line.moves)
+    const history: XiangqiPlayed[] = []
+    let choice = chooseXiangqiOpening(id, line.owner)
+    for (const { board, move, side } of steps) {
+      if (side === line.owner) {
+        choice = chooseXiangqiOpening(id, side, history)
+        const plan = xiangqiOpeningPlan(board, side, history, choice)
+        const got = withAi ? pickXiangqiMove(board, side, plan) : plan.book
+        expect(got && formatMove(board, got), `${id}#${n} ${formatMove(board, move)}`).toBe(formatMove(board, move))
+      }
+      history.push(playMove(board, move)!.played)
+    }
+    const last = steps[steps.length - 1]!
+    return applyMove(last.board, last.move)
+  }
+
+  it('has lines for every trick opening and follows each branch', () => {
+    for (const o of XIANGQI_OPENINGS.filter((x) => x.trick)) {
+      const lines = XIANGQI_TRICK_LINES[o.id]!
+      expect(lines.length).toBeGreaterThan(1)
+      lines.forEach((_, n) => replay(o.id, n, false))
+    }
+  })
+
+  it('finishes each main trick when the opponent falls for it', () => {
+    for (const id of Object.keys(XIANGQI_TRICK_LINES)) replay(id, 0, true)
+    for (const id of ['ironChariot', 'doubleChariot', 'horseSacrifice', 'stacked']) {
+      const { owner, moves } = XIANGQI_TRICK_LINES[id]![0]!
+      const steps = parseTrickLine(moves)
+      const last = steps[steps.length - 1]!
+      expect(boardOutcome(applyMove(last.board, last.move), owner === 'red' ? 'black' : 'red'), id).toBe('mate')
+    }
+  })
+
+  it('finds the mirrored branch', () => {
+    let board = initialXiangqiBoard()
+    const notes = parseTrickLine('车九进一 炮2进7')
+    for (const { move } of notes) board = applyMove(board, move)
+    expect(formatMove(board, xiangqiTrickMove(board, 'red', 'ironChariot')!.move)).toBe('炮八平五')
+  })
+
+  it('carries a trick over to the opposite colour', () => {
+    const steps = parseTrickLine('兵七进一 车9进1 炮二进七')
+    const history = steps.map(({ board, move }) => playMove(board, move)!.played)
+    const last = steps[steps.length - 1]!
+    const board = applyMove(last.board, last.move)
+    const trick = xiangqiTrickMove(board, 'black', 'ironChariot', history)!
+    expect(trick.exact).toBe(false)
+    expect(formatMove(board, trick.move)).toBe('砲8平5')
+  })
+
+  it('stops the fallback plan when the lure is ignored', () => {
+    let board = initialXiangqiBoard()
+    const history: XiangqiPlayed[] = []
+    for (const { move } of parseTrickLine('车一进一 马8进7')) {
+      const res = playMove(board, move)!
+      board = res.board
+      history.push(res.played)
+    }
+    const plan = xiangqiOpeningPlan(board, 'red', history, chooseXiangqiOpening('ironChariot', 'red', history))
+    expect(plan.book).toBeNull()
+    expect(plan.bias).toBeTypeOf('function')
+  })
+
+  it('biases search toward chasing the invading cannon', () => {
+    const steps = parseTrickLine(XIANGQI_TRICK_LINES.ironChariot![0]!.moves)
+    const { board, move } = steps[4]!
+    const bias = xiangqiTrickBias(board, 'red', 'ironChariot')
+    const top = Math.max(...legalMoves(board, 'red').map(bias))
+    expect(top).toBeGreaterThan(0)
+    expect(bias(move)).toBe(top)
+    const dog = parseTrickLine(XIANGQI_TRICK_LINES.blindDog![0]!.moves)[7]!
+    const dogBias = xiangqiTrickBias(dog.board, 'black', 'blindDog')
+    expect(legalMoves(dog.board, 'black').sort((a, b) => dogBias(b) - dogBias(a))[0]).toEqual(dog.move)
+  })
+
+  it('gives up the trick after losing too much material', () => {
+    const history: XiangqiPlayed[] = [{ from: 89, to: 80, piece: 'rr', captured: null }]
+    const board = initialXiangqiBoard().slice()
+    board[80] = 'rr'
+    board[89] = null
+    board[81] = null
+    board[88] = null
+    const plan = xiangqiOpeningPlan(board, 'red', history, chooseXiangqiOpening('ironChariot', 'red', history))
+    expect(plan.bias).toBeUndefined()
   })
 })

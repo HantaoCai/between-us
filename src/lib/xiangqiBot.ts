@@ -20,9 +20,8 @@ import {
 import { pickXiangqiMove } from './xiangqiAi'
 import {
   chooseXiangqiOpening,
-  isXiangqiTrick,
   readXiangqiOpening,
-  xiangqiBookMove,
+  xiangqiOpeningPlan,
   type XiangqiOpeningChoice,
 } from './xiangqiOpening'
 import type { BotDriver, BotReply } from './botRoomSession'
@@ -81,7 +80,7 @@ export function createXiangqiBotDriver(opts: {
       const choice = chooseXiangqiOpening(pref, side, snap.history, opening?.id)
       opening = { ...choice, seq: snap.seq, pref }
     }
-    return xiangqiBookMove(snap.board, side, snap.history, opening)
+    return xiangqiOpeningPlan(snap.board, side, snap.history, opening)
   }
 
   function reply(data: unknown) {
@@ -142,10 +141,9 @@ export function createXiangqiBotDriver(opts: {
         if (state.seq !== snapSeq || state.turn !== botWho || state.endReason) return
         const side = sideForPlayer(state.red, botWho)
         const snap = state
-        const book = bookMove(snap, side)
+        const plan = bookMove(snap, side)
         const move = pickXiangqiMove(snap.board, side, {
-          book,
-          bookSlack: opening && isXiangqiTrick(opening.id) ? 700 : undefined,
+          ...plan,
           avoid: (m) => {
             if (xiangqiFoulMove(snap.board, snap.history, m)) return true
             if (!repeatsPosition(snap.board, snap.history, m)) return false

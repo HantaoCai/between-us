@@ -240,6 +240,7 @@ class Searcher {
   hist = new Int32Array(16 * 90)
   path = new Int32Array(MAX_PLY + 1)
   evasionLimit = 16
+  attacker = -1
 
   constructor(board: XiangqiBoard, side: XiangqiSide) {
     for (let i = 0; i < 90; i++) {
@@ -444,6 +445,23 @@ class Searcher {
     }
     if (ra === 2 && rb === 2) v += 30
     if (ba === 2 && bb === 2) v -= 30
+    if (this.attacker >= 0) {
+      // 飞刀方：轻子力、重进攻
+      const s = this.attacker
+      let push = 0
+      for (let i = 0; i < 90; i++) {
+        const p = this.b[i]!
+        if (!p) continue
+        const k = p & 7
+        if (k !== R && k !== N && k !== C) continue
+        const own = (p & 8) === s * 8
+        const fwd = s === 0 ? 9 - ROW[i]! : ROW[i]!
+        // 轻子力，同时奖励前出和靠近对方九宫
+        const near = Math.max(0, 4 - Math.abs(COL[i]! - 4)) * (fwd >= 5 ? 3 : 0)
+        push += own ? -VALUE[k]! * 0.1 + fwd * 5 + near + (fwd >= 5 ? 12 : 0) : VALUE[k]! * 0.1
+      }
+      v += s === 0 ? push : -push
+    }
     return this.side === 0 ? v + 8 : -v + 8
   }
 
@@ -600,6 +618,8 @@ export function pickXiangqiMove(
     book?: XiangqiMove | null
     /** 开局库这步最多能比最佳着法差多少；飞刀布局允许弃子 */
     bookSlack?: number
+    /** 飞刀展开期：给合思路的着法加分，并更看重进攻 */
+    bias?: (move: XiangqiMove) => number
   },
 ): XiangqiMove | null {
   const all = legalMoves(board, side)
@@ -612,6 +632,11 @@ export function pickXiangqiMove(
   s.path[0] = s.ha
   ttFlag.fill(0)
   const roots = moves.map((m) => encode(m.from, m.to))
+  const bonuses = new Map<number, number>()
+  if (opts?.bias) {
+    s.attacker = s.side
+    for (const m of moves) bonuses.set(encode(m.from, m.to), opts.bias(m))
+  }
   const scores = new Map<number, number>()
 
   const book = opts?.book ? encode(opts.book.from, opts.book.to) : -1
@@ -631,7 +656,8 @@ export function pickXiangqiMove(
     const round = new Map<number, number>()
     for (const m of roots) {
       // 开局库的那一步要拿到准确分，才能和最佳着法比较
-      const floor = booked && m === book ? -INF : alpha
+      const bonus = bonuses.get(m) ?? 0
+      const floor = booked && m === book ? -INF : alpha === -INF ? -INF : alpha - bonus
       const cap = s.make(m)
       let v: number
       if (floor === -INF) v = -s.search(depth - 1, -INF, INF, 1, true)
@@ -641,6 +667,7 @@ export function pickXiangqiMove(
       }
       s.unmake(m, cap)
       if (s.aborted) break
+      if (Math.abs(v) < MATE - 1000) v += bonus
       round.set(m, v)
       if (v > alpha) {
         alpha = v
@@ -659,6 +686,8 @@ export function pickXiangqiMove(
   }
   const bookScore = booked ? scores.get(book) : undefined
   const bestScore = scores.get(best)
+  const mated = bestScore !== undefined && bestScore > MATE - 1000
+  if (mated) return decode(best)
   if (booked && (bookScore === undefined || bestScore === undefined || bookScore >= bestScore - (opts?.bookSlack ?? 120))) {
     return decode(book)
   }
