@@ -4202,19 +4202,37 @@ a.game-lobby-ghost {
   gap: 0.35rem;
 }
 
-.game-xq-trick-hint {
-  margin-top: 0.6rem;
-  padding-top: 0.55rem;
+.game-xq-opening-group {
+  padding: 0.45rem;
+  border: 1px solid rgba(92, 70, 44, 0.16);
+  border-radius: 0.6rem;
+  background: rgba(122, 90, 50, 0.04);
+}
+
+.game-xq-opening-group > div + div {
+  margin-top: 0.45rem;
+  padding-top: 0.45rem;
   border-top: 1px dashed rgba(92, 70, 44, 0.22);
 }
 
-.game-xq-trick-hint b {
+.game-xq-sub-hint {
+  text-align: left;
+  padding-inline: 0.2rem;
+  font-size: 0.78rem;
+}
+
+.game-xq-sub-hint b {
   margin-right: 0.3rem;
   padding: 0.05rem 0.4rem;
   border-radius: 0.3rem;
+  background: rgba(63, 95, 79, 0.12);
+  color: #3f5f4f;
+  font-weight: 600;
+}
+
+.game-xq-trick-hint b {
   background: rgba(156, 59, 42, 0.12);
   color: #9c3b2a;
-  font-weight: 600;
 }
 
 .game-xq-opening-list.is-trick {
@@ -4284,9 +4302,17 @@ a.game-lobby-ghost {
     margin-bottom: 0.4rem;
   }
 
-  .game-xq-opening .game-xq-trick-hint {
-    margin-top: 0.3rem;
-    padding-top: 0.3rem;
+  .game-xq-opening-group {
+    padding: 0.3rem;
+  }
+
+  .game-xq-opening-group > div + div {
+    margin-top: 0.25rem;
+    padding-top: 0.25rem;
+  }
+
+  .game-xq-opening .game-xq-sub-hint {
+    margin-bottom: 0.2rem;
   }
 }
 

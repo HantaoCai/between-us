@@ -2000,16 +2000,27 @@ function XiangqiSetup({
           </button>
         ))}
       </div>
-      <p className="game-xq-opening-hint">电脑开局（{sideLabel(botSide)}）</p>
-      <div className="game-xq-opening-list" role="group" aria-label="电脑开局">
-        {item('random', '随机', '每局换一种')}
-        {classic.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
-      </div>
-      <p className="game-xq-opening-hint game-xq-trick-hint">
-        <b>飞刀布局</b> 非正统开局，对战高手不利
+      <p className="game-xq-opening-hint" id="xq-bot-opening">
+        电脑开局（{sideLabel(botSide)}）
       </p>
-      <div className="game-xq-opening-list is-trick" role="group" aria-label="飞刀布局">
-        {tricks.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
+      <div className="game-xq-opening-group" role="group" aria-labelledby="xq-bot-opening">
+        <div role="group" aria-labelledby="xq-classic-opening">
+          <p className="game-xq-opening-hint game-xq-sub-hint" id="xq-classic-opening">
+            <b>正统开局</b>
+          </p>
+          <div className="game-xq-opening-list">
+            {item('random', '随机', '每局换一种')}
+            {classic.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
+          </div>
+        </div>
+        <div role="group" aria-labelledby="xq-trick-opening">
+          <p className="game-xq-opening-hint game-xq-sub-hint game-xq-trick-hint" id="xq-trick-opening">
+            <b>飞刀布局</b> 非正统开局，对战高手不利
+          </p>
+          <div className="game-xq-opening-list is-trick">
+            {tricks.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
+          </div>
+        </div>
       </div>
       {onStart ? (
         <button type="button" className="game-btn game-btn-sm game-xq-setup-start" onClick={onStart}>
