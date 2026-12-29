@@ -19,6 +19,7 @@ import {
   pieceAttacks,
   quietMoveCount,
   repeatsPosition,
+  xiangqiFoulMove,
   xiangqiRepeatVerdict,
   XIANGQI_QUIET_DRAW,
   soloUndoSteps,
@@ -351,6 +352,47 @@ describe('xiangqi repetition', () => {
       [[5, 0, 3, 0], [3, 2, 5, 3], [3, 0, 5, 0], [5, 3, 3, 2]],
     )
     expect(verdict).toEqual({ kind: 'longChase', loser: 'red' })
+  })
+
+  it('forbids the offending side from continuing a perpetual check', () => {
+    let board = emptyXiangqiBoard()
+    put(board, 0, 4, 'bk')
+    put(board, 9, 3, 'rk')
+    put(board, 8, 3, 'ra')
+    put(board, 5, 3, 'rr')
+    const cycle = [[5, 3, 5, 4], [0, 4, 0, 3], [5, 4, 5, 3], [0, 3, 0, 4]]
+    const history: XiangqiPlayed[] = []
+    const step = (n: number) => {
+      const [r1, c1, r2, c2] = cycle[n % 4]!
+      return { from: xiangqiIndex(r1!, c1!), to: xiangqiIndex(r2!, c2!) }
+    }
+    for (let n = 0; n < 8; n++) {
+      const move = step(n)
+      // 被将的一方应着不受限
+      expect(xiangqiFoulMove(board, history, move)).toBeNull()
+      const res = playMove(board, move)!
+      board = res.board
+      history.push(res.played)
+    }
+    expect(xiangqiFoulMove(board, history, step(8))).toBe('longCheck')
+    expect(xiangqiFoulMove(board, history, { from: xiangqiIndex(5, 3), to: xiangqiIndex(5, 0) })).toBeNull()
+  })
+
+  it('forbids the chasing move that would repeat the position a third time', () => {
+    let board = emptyXiangqiBoard()
+    put(board, 0, 4, 'bk')
+    put(board, 9, 3, 'rk')
+    put(board, 4, 0, 'rr')
+    put(board, 3, 2, 'bn')
+    const seq = [[4, 0, 3, 0], [3, 2, 5, 3], [3, 0, 5, 0], [5, 3, 3, 2], [5, 0, 3, 0], [3, 2, 5, 3], [3, 0, 5, 0], [5, 3, 3, 2]]
+    const history: XiangqiPlayed[] = []
+    for (const [r1, c1, r2, c2] of seq) {
+      const res = playMove(board, { from: xiangqiIndex(r1!, c1!), to: xiangqiIndex(r2!, c2!) })!
+      board = res.board
+      history.push(res.played)
+    }
+    const move = { from: xiangqiIndex(5, 0), to: xiangqiIndex(3, 0) }
+    expect(xiangqiFoulMove(board, history, move)).toBe('longChase')
   })
 
   it('draws a harmless threefold repetition', () => {

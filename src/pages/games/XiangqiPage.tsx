@@ -24,6 +24,7 @@ import {
   pieceSide,
   quietMoveCount,
   XIANGQI_QUIET_DRAW,
+  xiangqiFoulMove,
   xiangqiRepeatVerdict,
   sideForPlayer,
   soloUndoSteps,
@@ -76,7 +77,7 @@ import { usePeerGameSession } from '../../lib/usePeerGameSession'
 import { assetUrl } from '../../lib/assetUrl'
 
 const RULE =
-  '红先黑后。将死或困毙对方获胜。同一局面出现三次时，长将、长捉的一方判负，双方都没违例判和。双方连续 80 步没吃子判和。人机悔棋退回自己上一手和对方应着。双人自己走完可申请悔棋，需对方同意。可认输。'
+  '红先黑后。将死或困毙对方获胜。长将、长捉违例，须变着。同一局面出现三次且双方都没违例时判和。双方连续 80 步没吃子判和。人机悔棋退回自己上一手和对方应着。双人自己走完可申请悔棋，需对方同意。可认输。'
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-shuai1'
@@ -792,14 +793,10 @@ export function XiangqiPage() {
       return true
     }
     const verdict = xiangqiRepeatVerdict(next, historyRef.current)
-    if (verdict) {
-      if (verdict.kind !== 'repeat') {
-        const win = verdict.loser === side ? nextWho : by
-        winnerRef.current = win
-        setWinner(win)
-      }
-      endReasonRef.current = verdict.kind
-      setEndReason(verdict.kind)
+    // 对方违例时继续下，由对方变着；走子方自己无路可变才按和棋收
+    if (verdict && (verdict.kind === 'repeat' || verdict.loser === side)) {
+      endReasonRef.current = 'repeat'
+      setEndReason('repeat')
       setPhase('done')
       placeLockRef.current = false
       persistRoom()
@@ -1106,6 +1103,15 @@ export function XiangqiPage() {
       const legal = legalMovesFrom(boardRef.current, mySide, selected)
       if (legal.some((m) => m.to === index)) {
         const move = { from: selected, to: index }
+        const foul = xiangqiFoulMove(boardRef.current, historyRef.current, move)
+        if (foul) {
+          blunderConfirmRef.current = null
+          setBlunderFlash(null)
+          setMoveHint(`${foul === 'longCheck' ? '长将' : '长捉'}违例，请变着`)
+          window.clearTimeout(hintTimer.current)
+          hintTimer.current = window.setTimeout(() => setMoveHint(''), 2000)
+          return
+        }
         if (
           isMajorHangMisstep(boardRef.current, mySide, move) &&
           blunderConfirmRef.current !== index

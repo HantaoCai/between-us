@@ -10,6 +10,7 @@ import {
   sideForPlayer,
   pieceSide,
   repeatsPosition,
+  xiangqiFoulMove,
   xiangqiRepeatVerdict,
   undoPlayed,
   type XiangqiBoard,
@@ -106,11 +107,8 @@ export function createXiangqiBotDriver(opts: {
       return true
     }
     const verdict = xiangqiRepeatVerdict(state.board, state.history)
-    if (verdict) {
-      state.endReason = verdict.kind
-      if (verdict.kind !== 'repeat') {
-        state.winner = verdict.loser === side ? otherAbout(by) : by
-      }
+    if (verdict && (verdict.kind === 'repeat' || verdict.loser === side)) {
+      state.endReason = 'repeat'
       return true
     }
     if (quietMoveCount(state.history) >= XIANGQI_QUIET_DRAW) {
@@ -147,13 +145,14 @@ export function createXiangqiBotDriver(opts: {
         const move = pickXiangqiMove(snap.board, side, {
           book,
           avoid: (m) => {
+            if (xiangqiFoulMove(snap.board, snap.history, m)) return true
             if (!repeatsPosition(snap.board, snap.history, m)) return false
             const piece = snap.board[m.from]!
             const verdict = xiangqiRepeatVerdict(applyMove(snap.board, m), [
               ...snap.history,
               { ...m, piece, captured: null },
             ])
-            // 对方违例判负时照走，其余重复局面避开
+            // 对方要变着时可以照走，其余重复局面避开
             return !verdict || verdict.kind === 'repeat' || verdict.loser === pieceSide(piece)
           },
         })

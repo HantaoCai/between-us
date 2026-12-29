@@ -681,6 +681,82 @@ export function repeatsPosition(
   return false
 }
 
+export type XiangqiFoul = 'longCheck' | 'longChase'
+
+// 同一局面要逐个检查候选着法，记住最近一次结论
+let verdictCache: {
+  board: XiangqiBoard
+  history: readonly XiangqiPlayed[]
+  length: number
+  verdict: XiangqiRepeatVerdict | null
+} | null = null
+
+function cachedVerdict(board: XiangqiBoard, history: readonly XiangqiPlayed[]) {
+  if (
+    verdictCache &&
+    verdictCache.board === board &&
+    verdictCache.history === history &&
+    verdictCache.length === history.length
+  ) {
+    return verdictCache.verdict
+  }
+  const verdict = xiangqiRepeatVerdict(board, history)
+  verdictCache = { board, history, length: history.length, verdict }
+  return verdict
+}
+
+function foulKind(verdict: XiangqiRepeatVerdict | null, side: XiangqiSide): XiangqiFoul | null {
+  return verdict && verdict.kind !== 'repeat' && verdict.loser === side ? verdict.kind : null
+}
+
+/** 这一步因长将、长捉被禁止；无路可变时放行 */
+export function xiangqiFoulMove(
+  board: XiangqiBoard,
+  history: readonly XiangqiPlayed[],
+  move: XiangqiMove,
+): XiangqiFoul | null {
+  const foul = rawFoulMove(board, history, move)
+  if (!foul) return null
+  const side = pieceSide(board[move.from]!)
+  const other = legalMoves(board, side).some(
+    (m) => (m.from !== move.from || m.to !== move.to) && !rawFoulMove(board, history, m),
+  )
+  return other ? foul : null
+}
+
+/** 这一步是否会构成己方的长将、长捉违例 */
+function rawFoulMove(
+  board: XiangqiBoard,
+  history: readonly XiangqiPlayed[],
+  move: XiangqiMove,
+): XiangqiFoul | null {
+  const piece = board[move.from]
+  if (!piece || board[move.to]) return null
+  const side = pieceSide(piece)
+
+  // 对方刚走成第三次重复时，违例方必须变着
+  const pending = foulKind(cachedVerdict(board, history), side)
+  if (pending) return repeatsOnce(board, history, applyMove(board, move)) ? pending : null
+
+  if (!repeatsPosition(board, history, move)) return null
+  const verdict = xiangqiRepeatVerdict(applyMove(board, move), [
+    ...history,
+    { ...move, piece, captured: null },
+  ])
+  return foulKind(verdict, side)
+}
+
+function repeatsOnce(board: XiangqiBoard, history: readonly XiangqiPlayed[], after: XiangqiBoard): boolean {
+  const key = boardKey(after)
+  const quiet = quietMoveCount(history)
+  let prev = board
+  for (let i = 0; i < quiet; i++) {
+    prev = undoPlayed(prev, history[history.length - 1 - i]!)
+    if (i % 2 === 0 && boardKey(prev) === key) return true
+  }
+  return false
+}
+
 /** 当前行棋方的局面：将军 / 将死 / 困毙 */
 export function boardOutcome(
   board: XiangqiBoard,
