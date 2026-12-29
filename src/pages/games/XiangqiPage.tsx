@@ -45,7 +45,10 @@ import {
 import { xiangqiMateName } from '../../lib/xiangqiMate'
 import {
   readXiangqiOpening,
+  readXiangqiSoloSide,
   saveXiangqiOpening,
+  saveXiangqiSoloSide,
+  xiangqiOpeningFirst,
   XIANGQI_OPENINGS,
   xiangqiOpeningName,
   type XiangqiOpeningId,
@@ -203,6 +206,7 @@ export function XiangqiPage() {
   const [showRecord, setShowRecord] = useState(readShowRecord)
   const [opening, setOpening] = useState(readXiangqiOpening)
   const [openingOpen, setOpeningOpen] = useState(false)
+  const [soloSide, setSoloSide] = useState(readXiangqiSoloSide)
   const [selected, setSelected] = useState<number | null>(null)
   const [blunderFlash, setBlunderFlash] = useState<number | null>(null)
   const [moveHint, setMoveHint] = useState('')
@@ -1046,8 +1050,7 @@ export function XiangqiPage() {
     if (!sessionRef.current?.isHost || !peerWhoRef.current) return
     if (recoveringRef.current) return
     markRecovered()
-    const practice = solo && readXiangqiOpening() !== 'random'
-    const red = practice ? otherAbout(whoRef.current) : whoRef.current
+    const red = solo && soloSide === 'black' ? otherAbout(whoRef.current) : whoRef.current
     firstRedRef.current = red
     startMatch(red)
   }
@@ -1055,12 +1058,21 @@ export function XiangqiPage() {
   function pickOpening(id: XiangqiOpeningId) {
     saveXiangqiOpening(id)
     setOpening(id)
+  }
+
+  function pickSoloSide(side: XiangqiSide) {
+    saveXiangqiSoloSide(side)
+    setSoloSide(side)
+  }
+
+  function restartSolo(nextOpening: XiangqiOpeningId, nextSide: XiangqiSide) {
+    pickOpening(nextOpening)
+    pickSoloSide(nextSide)
     setOpeningOpen(false)
-    if (!inMatch || id === 'random') return
     placeLockRef.current = false
     blunderConfirmRef.current = null
     setBlunderFlash(null)
-    const red = otherAbout(whoRef.current)
+    const red = nextSide === 'black' ? otherAbout(whoRef.current) : whoRef.current
     firstRedRef.current = red
     startMatch(red)
   }
@@ -1435,7 +1447,14 @@ export function XiangqiPage() {
           ) : null}
           {!spectating && isHost ? (
             <div className="mb-4 space-y-4">
-              {solo ? <XiangqiOpeningPicker value={opening} onPick={pickOpening} /> : null}
+              {solo ? (
+                <XiangqiSetup
+                  opening={opening}
+                  side={soloSide}
+                  onOpening={pickOpening}
+                  onSide={pickSoloSide}
+                />
+              ) : null}
               <button
                 type="button"
                 className="game-lobby-primary"
@@ -1652,7 +1671,7 @@ export function XiangqiPage() {
             </div>
 
             {solo && openingOpen ? (
-              <XiangqiOpeningPicker inMatch value={opening} onPick={pickOpening} />
+              <XiangqiRestartSetup opening={opening} side={soloSide} onStart={restartSolo} />
             ) : null}
 
             {quietWarning && !undoAsk && !moveHint ? (
@@ -1914,39 +1933,87 @@ function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
   )
 }
 
-function XiangqiOpeningPicker({
-  value,
-  onPick,
-  inMatch = false,
+function XiangqiRestartSetup({
+  opening: initialOpening,
+  side: initialSide,
+  onStart,
 }: {
-  value: XiangqiOpeningId
-  onPick: (id: XiangqiOpeningId) => void
-  inMatch?: boolean
+  opening: XiangqiOpeningId
+  side: XiangqiSide
+  onStart: (opening: XiangqiOpeningId, side: XiangqiSide) => void
 }) {
-  const options = [{ id: 'random', name: '随机', first: '每局换一种' }, ...XIANGQI_OPENINGS]
+  const [opening, setOpening] = useState(initialOpening)
+  const [side, setSide] = useState(initialSide)
   return (
-    <div
-      className={`game-xq-opening${inMatch ? ' is-popover' : ''}`}
-      role="group"
-      aria-label="电脑开局"
-    >
-      <p className="game-xq-opening-hint">
-        {inMatch ? '选一种开局，电脑执红重新开局' : '电脑开局 · 指定后电脑执红先走'}
-      </p>
-      <div className="game-xq-opening-list">
+    <XiangqiSetup
+      opening={opening}
+      side={side}
+      onOpening={setOpening}
+      onSide={setSide}
+      onStart={() => onStart(opening, side)}
+    />
+  )
+}
+
+function XiangqiSetup({
+  opening,
+  side,
+  onOpening,
+  onSide,
+  onStart,
+}: {
+  opening: XiangqiOpeningId
+  side: XiangqiSide
+  onOpening: (id: XiangqiOpeningId) => void
+  onSide: (side: XiangqiSide) => void
+  onStart?: () => void
+}) {
+  const botSide: XiangqiSide = side === 'red' ? 'black' : 'red'
+  const options = [
+    { id: 'random', name: '随机', first: '每局换一种' },
+    ...XIANGQI_OPENINGS.map((o) => ({
+      id: o.id,
+      name: o.name,
+      first: xiangqiOpeningFirst(o.id, botSide),
+    })),
+  ]
+  return (
+    <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`}>
+      <p className="game-xq-opening-hint">先后手</p>
+      <div className="game-xq-side-list" role="group" aria-label="先后手">
+        {(['red', 'black'] as const).map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={side === s}
+            className={`game-xq-opening-item game-xq-side-item is-${s}`}
+            onClick={() => onSide(s)}
+          >
+            <span>{s === 'red' ? '先手' : '后手'}</span>
+            <small>{s === 'red' ? '执红先走' : '执黑后走'}</small>
+          </button>
+        ))}
+      </div>
+      <p className="game-xq-opening-hint">电脑开局（{sideLabel(botSide)}）</p>
+      <div className="game-xq-opening-list" role="group" aria-label="电脑开局">
         {options.map((o) => (
           <button
             key={o.id}
             type="button"
-            aria-pressed={value === o.id}
+            aria-pressed={opening === o.id}
             className="game-xq-opening-item"
-            onClick={() => onPick(o.id)}
+            onClick={() => onOpening(o.id)}
           >
             <span>{o.name}</span>
             <small>{o.first}</small>
           </button>
         ))}
       </div>
+      {onStart ? (
+        <button type="button" className="game-btn game-btn-sm game-xq-setup-start" onClick={onStart}>
+          按此设置开新局
+        </button>
+      ) : null}
     </div>
   )
 }

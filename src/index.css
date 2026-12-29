@@ -4155,8 +4155,40 @@ a.game-lobby-ghost {
   font-family: 'Kaiti SC', STKaiti, KaiTi, 'Songti SC', serif;
 }
 
+.game-xq-side-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.game-xq-opening-item.game-xq-side-item {
+  border-color: rgba(92, 70, 44, 0.14);
+}
+
+.game-xq-side-item.is-red > span {
+  color: #9c3b2a;
+}
+
+.game-xq-side-item.is-black > span {
+  color: #2f2a24;
+}
+
+.game-xq-opening-item.game-xq-side-item[aria-pressed='true'] {
+  border-color: rgba(156, 59, 42, 0.5);
+}
+
+.game-btn.game-xq-setup-start {
+  display: flex;
+  width: 100%;
+  margin-top: 0.6rem;
+  background: #3f5f4f;
+  color: #f7f1e3;
+  letter-spacing: 0.12em;
+}
+
 .game-xq-opening-hint {
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.4rem;
   font-size: 0.82rem;
   letter-spacing: 0.1em;
   text-align: center;

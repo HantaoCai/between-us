@@ -1,5 +1,7 @@
 import {
   canMove,
+  formatMove,
+  initialXiangqiBoard,
   pieceKind,
   pieceSide,
   type XiangqiBoard,
@@ -99,6 +101,36 @@ export type XiangqiOpeningId = string
 export type XiangqiOpeningChoice = { id: string; mirror: boolean }
 
 const STORAGE_KEY = 'between-us:xiangqi-opening'
+const SIDE_KEY = 'between-us:xiangqi-side'
+
+/** 人机对局玩家选的先后手：red 先手，black 后手 */
+export function readXiangqiSoloSide(): XiangqiSide {
+  try {
+    return localStorage.getItem(SIDE_KEY) === 'black' ? 'black' : 'red'
+  } catch {
+    return 'red'
+  }
+}
+
+export function saveXiangqiSoloSide(side: XiangqiSide) {
+  try {
+    localStorage.setItem(SIDE_KEY, side)
+  } catch {
+    // 存不下也照样这一局里生效
+  }
+}
+
+/** 某一方走这套开局的第一手记法 */
+export function xiangqiOpeningFirst(id: string, side: XiangqiSide): string {
+  const opening = XIANGQI_OPENINGS.find((o) => o.id === id)
+  if (!opening) return ''
+  if (side === 'red') return opening.first
+  const [r1, c1, r2, c2] = opening.plan[0]!
+  return formatMove(initialXiangqiBoard(), {
+    from: place(r1, c1, side, false),
+    to: place(r2, c2, side, false),
+  })
+}
 const BOOK_MOVES = 5
 
 function isXiangqiOpeningId(id: unknown): id is string {
