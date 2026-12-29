@@ -15,7 +15,7 @@ import {
   boardOutcome,
   canMove,
   formatMove,
-  initialXiangqiBoard,
+  initialChessBoard,
   isInCheck,
   isMajorHangMisstep,
   isMajorPiece,
@@ -25,47 +25,47 @@ import {
   pieceSide,
   quietDrawWarning,
   quietMoveCount,
-  XIANGQI_QUIET_DRAW,
-  xiangqiFoulMove,
-  xiangqiRepeatVerdict,
+  CHESS_QUIET_DRAW,
+  chessFoulMove,
+  chessRepeatVerdict,
   sideForPlayer,
   soloUndoSteps,
   threatenedPieces,
   undoPlayed,
-  XIANGQI_CELLS,
-  XIANGQI_COLS,
-  XIANGQI_ROWS,
-  xiangqiRecord,
-  xiangqiRowCol,
-  type XiangqiBoard,
-  type XiangqiPiece,
-  type XiangqiPlayed,
-  type XiangqiMove,
-  type XiangqiRecordRow,
-  type XiangqiSide,
-} from '../../lib/xiangqi'
-import { xiangqiMateName } from '../../lib/xiangqiMate'
-import { boardAfterMoves } from '../../lib/xiangqiAdvice'
-import { useXiangqiAdvice } from '../../lib/useXiangqiAdvice'
+  CHESS_CELLS,
+  CHESS_COLS,
+  CHESS_ROWS,
+  chessRecord,
+  chessRowCol,
+  type ChessBoard,
+  type ChessPiece,
+  type ChessPlayed,
+  type ChessMove,
+  type ChessRecordRow,
+  type ChessSide,
+} from '../../lib/chess'
+import { chessMateName } from '../../lib/chessMate'
+import { boardAfterMoves } from '../../lib/chessAdvice'
+import { useChessAdvice } from '../../lib/useChessAdvice'
 import {
-  readXiangqiLevel,
-  saveXiangqiLevel,
-  XIANGQI_LEVELS,
-  xiangqiLevel,
-  type XiangqiLevelId,
-} from '../../lib/xiangqiLevel'
+  readChessLevel,
+  saveChessLevel,
+  CHESS_LEVELS,
+  chessLevel,
+  type ChessLevelId,
+} from '../../lib/chessLevel'
 import {
-  readXiangqiOpening,
-  readXiangqiSoloSide,
-  saveXiangqiOpening,
-  saveXiangqiSoloSide,
-  xiangqiOpeningFirst,
-  xiangqiOpeningForSide,
-  xiangqiTrickPlayerSide,
-  XIANGQI_OPENINGS,
-  xiangqiOpeningName,
-  type XiangqiOpeningId,
-} from '../../lib/xiangqiOpening'
+  readChessOpening,
+  readChessSoloSide,
+  saveChessOpening,
+  saveChessSoloSide,
+  chessOpeningFirst,
+  chessOpeningForSide,
+  chessTrickPlayerSide,
+  CHESS_OPENINGS,
+  chessOpeningName,
+  type ChessOpeningId,
+} from '../../lib/chessOpening'
 import {
   applyPeerHelloIdentity,
   createPeerAwayHandlers,
@@ -83,12 +83,12 @@ import {
 } from '../../lib/rematchConsent'
 import { usePeerSessionGuard } from '../../lib/usePeerSessionGuard'
 import {
-  isSavedXiangqi,
+  isSavedChess,
   peerRoomMeta,
   readPeerRoom,
   savePlayPeerRoom,
   useFlushPeerRoomOnLeave,
-  type SavedXiangqi,
+  type SavedChess,
 } from '../../lib/peerRoomSave'
 import { usePeerGameSession } from '../../lib/usePeerGameSession'
 import { assetUrl } from '../../lib/assetUrl'
@@ -98,7 +98,7 @@ const RULE =
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-jiang2'
-const ADVICE_KEY = 'between-us:xiangqi-advice'
+const ADVICE_KEY = 'between-us:chess-advice'
 
 function readAdviceOn(): boolean {
   try {
@@ -115,18 +115,18 @@ type UndoAsk = 'waiting' | 'decide'
 type LastMove = { from: number; to: number }
 /** 沙盘：从某一刻的实战局面开始，自己替双方推演 */
 type Sandbox = {
-  base: XiangqiBoard
-  baseSide: XiangqiSide
+  base: ChessBoard
+  baseSide: ChessSide
   baseLast: LastMove | null
   /** 推演起点之前的实战着法 */
-  baseMoves: readonly XiangqiPlayed[]
+  baseMoves: readonly ChessPlayed[]
   /** 棋谱栏正在挑起点 */
   picking: boolean
   /** 打开沙盘时实战已经走了多少手 */
-  liveMoves: readonly XiangqiPlayed[]
+  liveMoves: readonly ChessPlayed[]
   openedOver: boolean
-  board: XiangqiBoard
-  moves: XiangqiPlayed[]
+  board: ChessBoard
+  moves: ChessPlayed[]
   selected: number | null
 }
 type SyncUndo = { by: NoteAbout; from: number; to: number }
@@ -134,13 +134,13 @@ type SyncUndo = { by: NoteAbout; from: number; to: number }
 type SyncMsg = {
   type: 'sync'
   seq: number
-  cells: Array<XiangqiPiece | null>
+  cells: Array<ChessPiece | null>
   turn: NoteAbout
   red: NoteAbout
   winner: NoteAbout | null
   endReason: EndReason | null
   last: LastMove | null
-  moves: Array<{ from: number; to: number; piece: XiangqiPiece; captured: XiangqiPiece | null }>
+  moves: Array<{ from: number; to: number; piece: ChessPiece; captured: ChessPiece | null }>
   undo?: SyncUndo | null
   advice?: boolean
 }
@@ -182,7 +182,7 @@ function isAbout(value: unknown): value is NoteAbout {
 }
 
 function isIndex(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= 0 && (value as number) < XIANGQI_CELLS
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) < CHESS_CELLS
 }
 
 function isLastMove(value: unknown): value is LastMove {
@@ -208,11 +208,11 @@ function isSync(raw: Msg): raw is SyncMsg {
   return true
 }
 
-function sideLabel(side: XiangqiSide): string {
+function sideLabel(side: ChessSide): string {
   return side === 'red' ? '红方' : '黑方'
 }
 
-export function XiangqiPage() {
+export function ChessPage() {
   const navigate = useNavigate()
   const room = usePeerRoom()
   const spectating = !!room.isSpectator
@@ -224,22 +224,22 @@ export function XiangqiPage() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [peerReady, setPeerReady] = useState(false)
-  const [board, setBoard] = useState<XiangqiBoard>(() => initialXiangqiBoard())
+  const [board, setBoard] = useState<ChessBoard>(() => initialChessBoard())
   const [turn, setTurn] = useState<NoteAbout>('her')
   const [redPlayer, setRedPlayer] = useState<NoteAbout>('her')
   const [winner, setWinner] = useState<NoteAbout | null>(null)
   const [endReason, setEndReason] = useState<EndReason | null>(null)
   const [lastMove, setLastMove] = useState<LastMove | null>(null)
   const [lastNote, setLastNote] = useState('')
-  const [history, setHistory] = useState<XiangqiPlayed[]>([])
+  const [history, setHistory] = useState<ChessPlayed[]>([])
   const moveCount = history.length
   const [adviceOn, setAdviceOn] = useState(readAdviceOn)
   const [sandboxAdviceOn, setSandboxAdviceOn] = useState(false)
-  const [opening, setOpening] = useState(() => xiangqiOpeningForSide(readXiangqiOpening(), readXiangqiSoloSide()))
+  const [opening, setOpening] = useState(() => chessOpeningForSide(readChessOpening(), readChessSoloSide()))
   const [openingOpen, setOpeningOpen] = useState(false)
-  const [soloSide, setSoloSide] = useState(readXiangqiSoloSide)
-  const [botLevel, setBotLevel] = useState(() => readXiangqiLevel('bot'))
-  const [adviceLevel, setAdviceLevel] = useState(() => readXiangqiLevel('advice'))
+  const [soloSide, setSoloSide] = useState(readChessSoloSide)
+  const [botLevel, setBotLevel] = useState(() => readChessLevel('bot'))
+  const [adviceLevel, setAdviceLevel] = useState(() => readChessLevel('advice'))
   const [selected, setSelected] = useState<number | null>(null)
   const [sandbox, setSandbox] = useState<Sandbox | null>(null)
   const [blunderFlash, setBlunderFlash] = useState<number | null>(null)
@@ -258,7 +258,7 @@ export function XiangqiPage() {
   const winnerRef = useRef<NoteAbout | null>(null)
   const endReasonRef = useRef<EndReason | null>(null)
   const lastRef = useRef<LastMove | null>(null)
-  const historyRef = useRef<XiangqiPlayed[]>([])
+  const historyRef = useRef<ChessPlayed[]>([])
   const undoAskRef = useRef<UndoAsk | null>(null)
   const undoMoveRef = useRef<LastMove | null>(null)
   const undoByRef = useRef<NoteAbout | null>(null)
@@ -378,7 +378,7 @@ export function XiangqiPage() {
     sessionRef.current.sendReliable({ type: 'need-sync' })
   }
 
-  function buildSave(): SavedXiangqi | null {
+  function buildSave(): SavedChess | null {
     if (seqRef.current < 1) return null
     return {
       seq: seqRef.current,
@@ -408,20 +408,20 @@ export function XiangqiPage() {
     })
     savePlayPeerRoom(
       {
-        game: 'xiangqi',
+        game: 'chess',
         code: codeRef.current,
         role: isHostRef.current ? 'host' : 'joiner',
         who: whoRef.current,
         mode: solo ? 'solo' : 'peer',
       },
-      { xiangqi: buildSave() },
+      { chess: buildSave() },
     )
   }
 
-  function restoreSave(saved: SavedXiangqi) {
+  function restoreSave(saved: SavedChess) {
     seqRef.current = saved.seq
-    boardRef.current = saved.cells.slice() as XiangqiBoard
-    setBoard(saved.cells.slice() as XiangqiBoard)
+    boardRef.current = saved.cells.slice() as ChessBoard
+    setBoard(saved.cells.slice() as ChessBoard)
     turnRef.current = saved.turn
     setTurn(saved.turn)
     redRef.current = saved.red
@@ -440,7 +440,7 @@ export function XiangqiPage() {
     }))
     setHistory(historyRef.current)
     const last = saved.moves[saved.moves.length - 1]
-    setLastNote(last ? formatMove(undoPlayed(saved.cells as XiangqiBoard, {
+    setLastNote(last ? formatMove(undoPlayed(saved.cells as ChessBoard, {
       from: last.from,
       to: last.to,
       piece: last.piece,
@@ -455,9 +455,9 @@ export function XiangqiPage() {
     markRecovered()
   }
 
-  function tryRestoreFromRoom(saved?: { xiangqi?: SavedXiangqi | null } | null): boolean {
-    const raw = saved?.xiangqi ?? readPeerRoom()?.xiangqi
-    if (!isSavedXiangqi(raw)) return false
+  function tryRestoreFromRoom(saved?: { chess?: SavedChess | null } | null): boolean {
+    const raw = saved?.chess ?? readPeerRoom()?.chess
+    if (!isSavedChess(raw)) return false
     restoreSave(raw)
     return true
   }
@@ -471,13 +471,13 @@ export function XiangqiPage() {
     })
     return {
       ...peerRoomMeta({
-        game: 'xiangqi',
+        game: 'chess',
         code: codeRef.current,
         role: isHostRef.current ? 'host' : 'joiner',
         who: whoRef.current,
         mode: solo ? 'solo' : 'peer',
       }),
-      xiangqi: buildSave(),
+      chess: buildSave(),
     }
   })
 
@@ -506,7 +506,7 @@ export function XiangqiPage() {
   })
 
   const peer = usePeerGameSession({
-    game: 'xiangqi',
+    game: 'chess',
     navigate,
     room,
     sessionRef,
@@ -557,7 +557,7 @@ export function XiangqiPage() {
   })
 
   sessionApiRef.current = {
-    makeHandlers: () => xiangqiHandlers(),
+    makeHandlers: () => chessHandlers(),
     afterBind: ({ session, source }) => {
       resetReenter()
       if (source === 'solo') {
@@ -589,7 +589,7 @@ export function XiangqiPage() {
       }
       persistRoom()
       if (source === 'solo' || (source === 'live' && session.solo)) {
-        setSoloRoomPresenceGame('xiangqi')
+        setSoloRoomPresenceGame('chess')
       }
     },
     onRoomOpen,
@@ -662,8 +662,8 @@ export function XiangqiPage() {
   }
 
   function resetBoardState(red: NoteAbout) {
-    boardRef.current = initialXiangqiBoard()
-    setBoard(initialXiangqiBoard())
+    boardRef.current = initialChessBoard()
+    setBoard(initialChessBoard())
     redRef.current = red
     setRedPlayer(red)
     turnRef.current = red
@@ -843,7 +843,7 @@ export function XiangqiPage() {
       persistRoom()
       return true
     }
-    const verdict = xiangqiRepeatVerdict(next, historyRef.current)
+    const verdict = chessRepeatVerdict(next, historyRef.current)
     // 对方违例时继续下，由对方变着；走子方自己无路可变才按和棋收
     if (verdict && (verdict.kind === 'repeat' || verdict.loser === side)) {
       endReasonRef.current = 'repeat'
@@ -853,7 +853,7 @@ export function XiangqiPage() {
       persistRoom()
       return true
     }
-    if (quietMoveCount(historyRef.current) >= XIANGQI_QUIET_DRAW) {
+    if (quietMoveCount(historyRef.current) >= CHESS_QUIET_DRAW) {
       endReasonRef.current = 'draw'
       setEndReason('draw')
       setPhase('done')
@@ -1065,7 +1065,7 @@ export function XiangqiPage() {
     }
   }
 
-  function xiangqiHandlers(): RoomHandlers {
+  function chessHandlers(): RoomHandlers {
     return {
       onData,
       onOpen: onRoomOpen,
@@ -1097,33 +1097,33 @@ export function XiangqiPage() {
     if (!sessionRef.current?.isHost || !peerWhoRef.current) return
     if (recoveringRef.current) return
     markRecovered()
-    if (solo) pickOpening(xiangqiOpeningForSide(opening, soloSide))
+    if (solo) pickOpening(chessOpeningForSide(opening, soloSide))
     const red = solo && soloSide === 'black' ? otherAbout(whoRef.current) : whoRef.current
     firstRedRef.current = red
     startMatch(red)
   }
 
-  function pickOpening(id: XiangqiOpeningId) {
-    saveXiangqiOpening(id)
+  function pickOpening(id: ChessOpeningId) {
+    saveChessOpening(id)
     setOpening(id)
   }
 
-  function pickSoloSide(side: XiangqiSide) {
-    saveXiangqiSoloSide(side)
+  function pickSoloSide(side: ChessSide) {
+    saveChessSoloSide(side)
     setSoloSide(side)
-    const allowed = xiangqiOpeningForSide(readXiangqiOpening(), side)
+    const allowed = chessOpeningForSide(readChessOpening(), side)
     if (allowed !== opening) pickOpening(allowed)
   }
 
-  function pickBotLevel(id: XiangqiLevelId) {
-    saveXiangqiLevel('bot', id)
+  function pickBotLevel(id: ChessLevelId) {
+    saveChessLevel('bot', id)
     setBotLevel(id)
   }
 
   function restartSolo(
-    nextOpening: XiangqiOpeningId,
-    nextSide: XiangqiSide,
-    nextLevel: XiangqiLevelId,
+    nextOpening: ChessOpeningId,
+    nextSide: ChessSide,
+    nextLevel: ChessLevelId,
     nextAdviceOn: boolean,
   ) {
     pickBotLevel(nextLevel)
@@ -1178,7 +1178,7 @@ export function XiangqiPage() {
       const legal = legalMovesFrom(boardRef.current, mySide, selected)
       if (legal.some((m) => m.to === index)) {
         const move = { from: selected, to: index }
-        const foul = xiangqiFoulMove(boardRef.current, historyRef.current, move)
+        const foul = chessFoulMove(boardRef.current, historyRef.current, move)
         if (foul) {
           blunderConfirmRef.current = null
           setBlunderFlash(null)
@@ -1303,7 +1303,7 @@ export function XiangqiPage() {
   rematchOnAgreedRef.current = () => {
     setError('')
     // 飞刀布局固定了先后手，再来一局沿用原来的一方
-    const trickSide = solo ? xiangqiTrickPlayerSide(opening) : null
+    const trickSide = solo ? chessTrickPlayerSide(opening) : null
     const nextRed = trickSide
       ? trickSide === 'red'
         ? whoRef.current
@@ -1363,7 +1363,7 @@ export function XiangqiPage() {
         role: 'host',
         who: whoRef.current,
         mode: 'solo',
-        parkedGame: 'xiangqi',
+        parkedGame: 'chess',
       })
       setSoloRoomPresenceGame(null)
       sessionRef.current = null
@@ -1399,7 +1399,7 @@ export function XiangqiPage() {
   const flip = !spectating && mySide === 'black'
   const turnSide = sideForPlayer(redPlayer, turn)
   const inCheck = phase === 'play' && isInCheck(board, turnSide)
-  const sandSide: XiangqiSide | null = sandbox
+  const sandSide: ChessSide | null = sandbox
     ? sandbox.moves.length % 2 === 0
       ? sandbox.baseSide
       : otherSide(sandbox.baseSide)
@@ -1431,7 +1431,7 @@ export function XiangqiPage() {
   const startLimit =
     history.length > 0 && (endReason === 'mate' || endReason === 'stalemate') ? history.length - 1 : history.length
   const sandboxOpen = !!sandbox
-  const pickRows = useMemo(() => (sandboxOpen ? xiangqiRecord(board, history) : []), [sandboxOpen, board, history])
+  const pickRows = useMemo(() => (sandboxOpen ? chessRecord(board, history) : []), [sandboxOpen, board, history])
 
   function openSandbox() {
     setOpeningOpen(false)
@@ -1452,7 +1452,7 @@ export function XiangqiPage() {
     const base = boardAfterMoves(board, history, count)
     const prev = baseMoves[baseMoves.length - 1]
     // 终局时 turn 还停在刚走子的一方，按上手棋推算下一手
-    const baseSide: XiangqiSide = prev ? otherSide(pieceSide(prev.piece)) : history.length ? 'red' : turnSide
+    const baseSide: ChessSide = prev ? otherSide(pieceSide(prev.piece)) : history.length ? 'red' : turnSide
     return {
       base,
       baseSide,
@@ -1469,7 +1469,7 @@ export function XiangqiPage() {
     setSandbox({ ...sandbox, ...sandboxStart(count), picking: true })
   }
 
-  function playSandboxMove(move: XiangqiMove) {
+  function playSandboxMove(move: ChessMove) {
     if (!sandbox || !sandSide || sandOver || !canMove(sandbox.board, sandSide, move)) return
     setSandbox({
       ...sandbox,
@@ -1511,7 +1511,7 @@ export function XiangqiPage() {
     if (sandbox) setSandbox({ ...sandbox, board: sandbox.base, moves: [], selected: null })
   }
 
-  const advice = useXiangqiAdvice(shown, shownSide, sandbox ? 'sandbox' : 'live')
+  const advice = useChessAdvice(shown, shownSide, sandbox ? 'sandbox' : 'live')
   const effectiveAdviceOn = sandbox && phase === 'done' ? sandboxAdviceOn : adviceOn
   const canAdvise = effectiveAdviceOn && (sandbox ? !sandOver : playable && !spectating && !undoAsk)
   const adviceNow = canAdvise ? advice.current : null
@@ -1526,9 +1526,9 @@ export function XiangqiPage() {
     runAdvice(adviceLevel)
   }
 
-  function pickAdviceLevel(id: XiangqiLevelId) {
+  function pickAdviceLevel(id: ChessLevelId) {
     if (id === adviceLevel) return
-    saveXiangqiLevel('advice', id)
+    saveChessLevel('advice', id)
     setAdviceLevel(id)
     if (canAdvise) runAdvice(id)
   }
@@ -1549,7 +1549,7 @@ export function XiangqiPage() {
     if (!next) advice.cancel()
   }
 
-  function runAdvice(level: XiangqiLevelId) {
+  function runAdvice(level: ChessLevelId) {
     const lead = sandbox ? [...sandbox.baseMoves, ...sandbox.moves] : history
     const asked = shown
     advice.ask(lead, level, (move) => {
@@ -1587,7 +1587,7 @@ export function XiangqiPage() {
   }, [shownSelected, playable, shown, shownMover])
 
   const record = useMemo(
-    () => xiangqiRecord(shown, shownHistory),
+    () => chessRecord(shown, shownHistory),
     [shown, shownHistory],
   )
 
@@ -1602,7 +1602,7 @@ export function XiangqiPage() {
   const quietWarning = phase === 'play' && !over ? quietDrawWarning(history) : null
 
   function viewToBoard(view: number): number {
-    return flip ? XIANGQI_CELLS - 1 - view : view
+    return flip ? CHESS_CELLS - 1 - view : view
   }
 
   const topFiles = flip ? [...RED_FILES].reverse() : BLACK_FILES
@@ -1665,13 +1665,13 @@ export function XiangqiPage() {
           ) : null}
           {!spectating && isHost && !solo ? (
             <div className="game-xq-opening mb-4">
-              <XiangqiAdviceSetup adviceOn={adviceOn} onAdvice={setAdviceEnabled} />
+              <ChessAdviceSetup adviceOn={adviceOn} onAdvice={setAdviceEnabled} />
             </div>
           ) : null}
           {!spectating && isHost ? (
             <div className="mb-4 space-y-4">
               {solo ? (
-                <XiangqiSetup
+                <ChessSetup
                   opening={opening}
                   side={soloSide}
                   onOpening={pickOpening}
@@ -1799,10 +1799,10 @@ export function XiangqiPage() {
               ))}
             </div>
             <div className="game-xq-grid" role="grid" aria-label={sandbox ? '沙盘棋盘' : '象棋棋盘'}>
-              <XiangqiLines flip={flip} sandbox={!!sandbox} />
-              {threats.size > 0 ? <XiangqiThreats threats={threats} flip={flip} /> : null}
-              {adviceMove ? <XiangqiAdviceArrow move={adviceMove} flip={flip} /> : null}
-              {Array.from({ length: XIANGQI_CELLS }, (_, view) => {
+              <ChessLines flip={flip} sandbox={!!sandbox} />
+              {threats.size > 0 ? <ChessThreats threats={threats} flip={flip} /> : null}
+              {adviceMove ? <ChessAdviceArrow move={adviceMove} flip={flip} /> : null}
+              {Array.from({ length: CHESS_CELLS }, (_, view) => {
                 const index = viewToBoard(view)
                 const cell = shown[index]
                 const isTarget = targets.has(index)
@@ -1880,7 +1880,7 @@ export function XiangqiPage() {
                           isBlunderFlash ? 'is-blunder-shake' : '',
                         ].join(' ')}
                         style={{
-                          backgroundImage: `url("${assetUrl(`games/xiangqi-pieces/${cell}.webp`)}?${PIECE_CACHE}")`,
+                          backgroundImage: `url("${assetUrl(`games/chess-pieces/${cell}.webp`)}?${PIECE_CACHE}")`,
                         }}
                         aria-hidden
                       />
@@ -1904,7 +1904,7 @@ export function XiangqiPage() {
           </div>
 
           {sandbox ? (
-            <XiangqiSandboxRecord
+            <ChessSandboxRecord
               picking={sandbox.picking}
               liveRows={pickRows}
               start={
@@ -1920,7 +1920,7 @@ export function XiangqiPage() {
               onTab={(picking) => setSandbox({ ...sandbox, picking })}
             />
           ) : (
-            <XiangqiRecord rows={record} />
+            <ChessRecord rows={record} />
           )}
 
           <div className="game-gomoku-foot game-xq-foot">
@@ -1980,7 +1980,7 @@ export function XiangqiPage() {
                       aria-expanded={openingOpen}
                       onClick={() => setOpeningOpen((open) => !open)}
                     >
-                      {xiangqiLevel(botLevel).name} · {xiangqiOpeningName(xiangqiOpeningForSide(opening, mySide))}
+                      {chessLevel(botLevel).name} · {chessOpeningName(chessOpeningForSide(opening, mySide))}
                     </button>
                   ) : null}
                 </div>
@@ -2010,7 +2010,7 @@ export function XiangqiPage() {
             )}
 
             {solo && openingOpen && !sandbox ? (
-              <XiangqiRestartSetup
+              <ChessRestartSetup
                 opening={opening}
                 side={soloSide}
                 level={botLevel}
@@ -2039,7 +2039,7 @@ export function XiangqiPage() {
                 </div>
                 <div className="game-xq-advice-levels" role="group" aria-label="支招等级">
                   <span>支招等级</span>
-                  {XIANGQI_LEVELS.map((l) => (
+                  {CHESS_LEVELS.map((l) => (
                     <button
                       key={l.id}
                       type="button"
@@ -2055,14 +2055,14 @@ export function XiangqiPage() {
 
             {quietWarning && !undoAsk && !moveHint && !sandbox ? (
               <p className="game-xq-threat-hint game-xq-quiet-hint" role="status">
-                已连续 {quietWarning} 步未吃子，{XIANGQI_QUIET_DRAW} 步仍未吃子将判和
+                已连续 {quietWarning} 步未吃子，{CHESS_QUIET_DRAW} 步仍未吃子将判和
               </p>
             ) : null}
 
             {phase === 'done' && over && !sandbox ? (
               <div className="game-gomoku-end">
                 {winner ? (
-                  <XiangqiSettle
+                  <ChessSettle
                     iWon={winner === who}
                     winnerName={aboutLabel(winner)}
                     loserName={aboutLabel(otherAbout(winner))}
@@ -2070,7 +2070,7 @@ export function XiangqiPage() {
                     endReason={endReason ?? 'mate'}
                     mateName={
                       (endReason ?? 'mate') === 'mate'
-                        ? xiangqiMateName(board, sideForPlayer(redPlayer, winner))
+                        ? chessMateName(board, sideForPlayer(redPlayer, winner))
                         : ''
                     }
                   />
@@ -2081,13 +2081,13 @@ export function XiangqiPage() {
                     <p className="game-gomoku-settle-hint">
                       {endReason === 'repeat'
                         ? '同一局面重复三次，双方都没违例，判和'
-                        : `双方连续 ${XIANGQI_QUIET_DRAW} 步未吃子，判和`}
+                        : `双方连续 ${CHESS_QUIET_DRAW} 步未吃子，判和`}
                     </p>
                   </div>
                 )}
                 {!solo && isHost && !spectating ? (
                   <div className="game-xq-opening mb-3">
-                    <XiangqiAdviceSetup adviceOn={adviceOn} onAdvice={setAdviceEnabled} />
+                    <ChessAdviceSetup adviceOn={adviceOn} onAdvice={setAdviceEnabled} />
                   </div>
                 ) : null}
                 <RematchConsentBar
@@ -2096,7 +2096,7 @@ export function XiangqiPage() {
                   onAsk={askRestart}
                   onAccept={() => rematch.accept()}
                   onReject={() => rematch.reject()}
-                  askLabel={solo && xiangqiTrickPlayerSide(opening) ? '再来一局 · 电脑沿用飞刀' : '申请再来一局 · 红黑互换'}
+                  askLabel={solo && chessTrickPlayerSide(opening) ? '再来一局 · 电脑沿用飞刀' : '申请再来一局 · 红黑互换'}
                 />
               </div>
             ) : null}
@@ -2145,36 +2145,36 @@ export function XiangqiPage() {
   )
 }
 
-function XiangqiLines({ flip, sandbox = false }: { flip: boolean; sandbox?: boolean }) {
+function ChessLines({ flip, sandbox = false }: { flip: boolean; sandbox?: boolean }) {
   const marks = [...PAWN_MARKS, ...CANNON_MARKS]
   const riverY = 5
 
   return (
     <svg
       className="game-xq-lines"
-      viewBox={`0 0 ${XIANGQI_COLS} ${XIANGQI_ROWS}`}
+      viewBox={`0 0 ${CHESS_COLS} ${CHESS_ROWS}`}
       preserveAspectRatio="none"
       aria-hidden
     >
-      <g transform={flip ? `translate(${XIANGQI_COLS} ${XIANGQI_ROWS}) scale(-1 -1)` : undefined}>
+      <g transform={flip ? `translate(${CHESS_COLS} ${CHESS_ROWS}) scale(-1 -1)` : undefined}>
         <rect
           x={0.5}
           y={0.5}
-          width={XIANGQI_COLS - 1}
-          height={XIANGQI_ROWS - 1}
+          width={CHESS_COLS - 1}
+          height={CHESS_ROWS - 1}
           className="game-xq-border"
         />
-        {Array.from({ length: XIANGQI_ROWS }, (_, row) => (
+        {Array.from({ length: CHESS_ROWS }, (_, row) => (
           <line
             key={`h${row}`}
             x1={0.5}
             y1={row + 0.5}
-            x2={XIANGQI_COLS - 0.5}
+            x2={CHESS_COLS - 0.5}
             y2={row + 0.5}
           />
         ))}
-        {Array.from({ length: XIANGQI_COLS }, (_, col) => {
-          const edge = col === 0 || col === XIANGQI_COLS - 1
+        {Array.from({ length: CHESS_COLS }, (_, col) => {
+          const edge = col === 0 || col === CHESS_COLS - 1
           if (edge) {
             return (
               <line
@@ -2182,7 +2182,7 @@ function XiangqiLines({ flip, sandbox = false }: { flip: boolean; sandbox?: bool
                 x1={col + 0.5}
                 y1={0.5}
                 x2={col + 0.5}
-                y2={XIANGQI_ROWS - 0.5}
+                y2={CHESS_ROWS - 0.5}
               />
             )
           }
@@ -2232,7 +2232,7 @@ function PositionMark({ x, y, col }: { x: number; y: number; col: number }) {
   if (col > 0) {
     corners.push([-1, -1], [-1, 1])
   }
-  if (col < XIANGQI_COLS - 1) {
+  if (col < CHESS_COLS - 1) {
     corners.push([1, -1], [1, 1])
   }
   return (
@@ -2247,15 +2247,15 @@ function PositionMark({ x, y, col }: { x: number; y: number; col: number }) {
   )
 }
 
-function XiangqiThreats({ threats, flip }: { threats: Map<number, number[]>; flip: boolean }) {
+function ChessThreats({ threats, flip }: { threats: Map<number, number[]>; flip: boolean }) {
   const center = (index: number) => {
-    const { row, col } = xiangqiRowCol(flip ? XIANGQI_CELLS - 1 - index : index)
+    const { row, col } = chessRowCol(flip ? CHESS_CELLS - 1 - index : index)
     return { x: col + 0.5, y: row + 0.5 }
   }
   return (
     <svg
       className="game-xq-threat-lines"
-      viewBox={`0 0 ${XIANGQI_COLS} ${XIANGQI_ROWS}`}
+      viewBox={`0 0 ${CHESS_COLS} ${CHESS_ROWS}`}
       preserveAspectRatio="none"
       aria-hidden
     >
@@ -2270,9 +2270,9 @@ function XiangqiThreats({ threats, flip }: { threats: Map<number, number[]>; fli
   )
 }
 
-function XiangqiAdviceArrow({ move, flip }: { move: XiangqiMove; flip: boolean }) {
+function ChessAdviceArrow({ move, flip }: { move: ChessMove; flip: boolean }) {
   const center = (index: number) => {
-    const { row, col } = xiangqiRowCol(flip ? XIANGQI_CELLS - 1 - index : index)
+    const { row, col } = chessRowCol(flip ? CHESS_CELLS - 1 - index : index)
     return { x: col + 0.5, y: row + 0.5 }
   }
   const a = center(move.from)
@@ -2290,7 +2290,7 @@ function XiangqiAdviceArrow({ move, flip }: { move: XiangqiMove; flip: boolean }
   return (
     <svg
       className="game-xq-advice-arrow"
-      viewBox={`0 0 ${XIANGQI_COLS} ${XIANGQI_ROWS}`}
+      viewBox={`0 0 ${CHESS_COLS} ${CHESS_ROWS}`}
       preserveAspectRatio="none"
       aria-hidden
     >
@@ -2302,7 +2302,7 @@ function XiangqiAdviceArrow({ move, flip }: { move: XiangqiMove; flip: boolean }
   )
 }
 
-function XiangqiSandboxRecord({
+function ChessSandboxRecord({
   picking,
   liveRows,
   start,
@@ -2314,11 +2314,11 @@ function XiangqiSandboxRecord({
   onTab,
 }: {
   picking: boolean
-  liveRows: XiangqiRecordRow[]
+  liveRows: ChessRecordRow[]
   start: number
   limit: number
   liveCount: number
-  rows: XiangqiRecordRow[]
+  rows: ChessRecordRow[]
   explored: number
   onPick: (count: number) => void
   onTab: (picking: boolean) => void
@@ -2345,7 +2345,7 @@ function XiangqiSandboxRecord({
     return { row, red, black }
   })
   const lastRow = rows[rows.length - 1]
-  const lastSide: XiangqiSide = lastRow?.black != null ? 'black' : 'red'
+  const lastSide: ChessSide = lastRow?.black != null ? 'black' : 'red'
   const startEntry = entries.find((e) => e.red === start || e.black === start)
   const startNote = start > 0 && startEntry ? (startEntry.red === start ? startEntry.row.red : startEntry.row.black) : null
 
@@ -2411,7 +2411,7 @@ function XiangqiSandboxRecord({
           <>
             {rows.length === 0 ? <li className="game-xq-record-empty">在棋盘上落子开始推演</li> : null}
             {rows.map((row) => {
-              const cell = (side: XiangqiSide) => (
+              const cell = (side: ChessSide) => (
                 <span className={`is-${side}`}>
                   <em className={row === lastRow && side === lastSide ? 'is-current' : undefined}>
                     {row[side] ?? ''}
@@ -2433,11 +2433,11 @@ function XiangqiSandboxRecord({
   )
 }
 
-function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
+function ChessRecord({ rows }: { rows: ChessRecordRow[] }) {
   const listRef = useRef<HTMLOListElement>(null)
   const lastRow = rows[rows.length - 1]
   const tail = lastRow ? `${lastRow.round}-${lastRow.red}-${lastRow.black}` : ''
-  const lastSide: XiangqiSide = lastRow?.black != null ? 'black' : 'red'
+  const lastSide: ChessSide = lastRow?.black != null ? 'black' : 'red'
 
   useEffect(() => {
     const list = listRef.current
@@ -2454,7 +2454,7 @@ function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
       <ol ref={listRef} className="game-xq-record-list" tabIndex={0}>
         {rows.length === 0 ? <li className="game-xq-record-empty">静候落子</li> : null}
         {rows.map((row) => {
-          const cell = (side: XiangqiSide) => (
+          const cell = (side: ChessSide) => (
             <span className={`is-${side}`}>
               <em className={row === lastRow && side === lastSide ? 'is-current' : undefined}>
                 {row[side] ?? ''}
@@ -2474,7 +2474,7 @@ function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
   )
 }
 
-function XiangqiAdviceSetup({
+function ChessAdviceSetup({
   adviceOn,
   onAdvice,
 }: {
@@ -2510,21 +2510,21 @@ function XiangqiAdviceSetup({
   )
 }
 
-function XiangqiRestartSetup({
+function ChessRestartSetup({
   opening: initialOpening,
   side: initialSide,
   level: initialLevel,
   adviceOn: initialAdviceOn,
   onStart,
 }: {
-  opening: XiangqiOpeningId
-  side: XiangqiSide
-  level: XiangqiLevelId
+  opening: ChessOpeningId
+  side: ChessSide
+  level: ChessLevelId
   adviceOn: boolean
   onStart: (
-    opening: XiangqiOpeningId,
-    side: XiangqiSide,
-    level: XiangqiLevelId,
+    opening: ChessOpeningId,
+    side: ChessSide,
+    level: ChessLevelId,
     adviceOn: boolean,
   ) => void
 }) {
@@ -2533,7 +2533,7 @@ function XiangqiRestartSetup({
   const [level, setLevel] = useState(initialLevel)
   const [adviceOn, setAdviceOn] = useState(initialAdviceOn)
   return (
-    <XiangqiSetup
+    <ChessSetup
       opening={opening}
       side={side}
       level={level}
@@ -2543,7 +2543,7 @@ function XiangqiRestartSetup({
       onOpening={setOpening}
       onSide={(next) => {
         setSide(next)
-        setOpening((id) => xiangqiOpeningForSide(id, next))
+        setOpening((id) => chessOpeningForSide(id, next))
       }}
       onStart={() => onStart(opening, side, level, adviceOn)}
     />
@@ -2561,7 +2561,7 @@ function fitOpeningPopover(el: HTMLDivElement | null) {
   return () => window.removeEventListener('resize', fit)
 }
 
-function XiangqiSetup({
+function ChessSetup({
   opening,
   side,
   onOpening,
@@ -2572,17 +2572,17 @@ function XiangqiSetup({
   onAdvice,
   onStart,
 }: {
-  opening: XiangqiOpeningId
-  side: XiangqiSide
-  level: XiangqiLevelId
-  onLevel: (id: XiangqiLevelId) => void
-  onOpening: (id: XiangqiOpeningId) => void
-  onSide: (side: XiangqiSide) => void
+  opening: ChessOpeningId
+  side: ChessSide
+  level: ChessLevelId
+  onLevel: (id: ChessLevelId) => void
+  onOpening: (id: ChessOpeningId) => void
+  onSide: (side: ChessSide) => void
   adviceOn: boolean
   onAdvice: (next: boolean) => void
   onStart?: () => void
 }) {
-  const botSide: XiangqiSide = side === 'red' ? 'black' : 'red'
+  const botSide: ChessSide = side === 'red' ? 'black' : 'red'
   const item = (id: string, name: string, first: string) => (
     <button
       key={id}
@@ -2595,8 +2595,8 @@ function XiangqiSetup({
       <small>{first}</small>
     </button>
   )
-  const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
-  const tricks = XIANGQI_OPENINGS.filter((o) => o.trick && xiangqiTrickPlayerSide(o.id) === side)
+  const classic = CHESS_OPENINGS.filter((o) => !o.trick)
+  const tricks = CHESS_OPENINGS.filter((o) => o.trick && chessTrickPlayerSide(o.id) === side)
   return (
     <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`} ref={onStart ? fitOpeningPopover : undefined}>
       <p className="game-xq-opening-hint" id="xq-side">
@@ -2620,7 +2620,7 @@ function XiangqiSetup({
         电脑难度
       </p>
       <div className="game-xq-level-list" role="group" aria-labelledby="xq-bot-level">
-        {XIANGQI_LEVELS.map((l) => (
+        {CHESS_LEVELS.map((l) => (
           <button
             key={l.id}
             type="button"
@@ -2633,7 +2633,7 @@ function XiangqiSetup({
           </button>
         ))}
       </div>
-      <XiangqiAdviceSetup adviceOn={adviceOn} onAdvice={onAdvice} />
+      <ChessAdviceSetup adviceOn={adviceOn} onAdvice={onAdvice} />
       <p className="game-xq-opening-hint" id="xq-bot-opening">
         电脑开局（{sideLabel(botSide)}）
       </p>
@@ -2644,7 +2644,7 @@ function XiangqiSetup({
           </p>
           <div className="game-xq-opening-list">
             {item('random', '随机', '每局换一种')}
-            {classic.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
+            {classic.map((o) => item(o.id, o.name, chessOpeningFirst(o.id, botSide)))}
           </div>
         </div>
         <div role="group" aria-labelledby="xq-trick-opening">
@@ -2652,7 +2652,7 @@ function XiangqiSetup({
             <b>飞刀开局</b> 电脑飞刀开局，正着不利
           </p>
           <div className="game-xq-opening-list is-trick">
-            {tricks.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
+            {tricks.map((o) => item(o.id, o.name, chessOpeningFirst(o.id, botSide)))}
           </div>
         </div>
       </div>
@@ -2665,7 +2665,7 @@ function XiangqiSetup({
   )
 }
 
-function XiangqiSettle({
+function ChessSettle({
   iWon,
   winnerName,
   loserName,
@@ -2676,7 +2676,7 @@ function XiangqiSettle({
   iWon: boolean
   winnerName: string
   loserName: string
-  winnerSide: XiangqiSide
+  winnerSide: ChessSide
   endReason: EndReason
   mateName: string
 }) {

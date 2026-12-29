@@ -11,7 +11,7 @@ import type { PeerPlayGameId } from './peerRoomSave'
 import { createQuizBotDriver } from './quizBot'
 import { createReactionBotDriver } from './reactionBot'
 import { createTwentyFourBotDriver } from './twentyFourBot'
-import { createXiangqiBotDriver } from './xiangqiBot'
+import { createChessBotDriver } from './chessBot'
 import { isSoloCapableGame } from './soloGames'
 
 export type BotDriverGame = PeerPlayGameId | 'hub'
@@ -28,8 +28,8 @@ export function createBotDriverForGame(
   switch (game) {
     case 'gomoku':
       return createGomokuBotDriver({ botWho, playerWho })
-    case 'xiangqi':
-      return createXiangqiBotDriver({ botWho, playerWho })
+    case 'chess':
+      return createChessBotDriver({ botWho, playerWho })
     case 'fishing':
       return createFishingBotDriver({ botWho, playerWho })
     case 'reaction':

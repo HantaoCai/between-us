@@ -3,7 +3,7 @@ import { isPeerPlayGame, type PeerPlayGameId } from './peerRoomSave'
 /** 已支持人机对战的游戏（大厅白名单） */
 export const SOLO_CAPABLE_GAMES = [
   'gomoku',
-  'xiangqi',
+  'chess',
   'fishing',
   'reaction',
   'flip',

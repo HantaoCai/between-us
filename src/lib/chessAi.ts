@@ -2,11 +2,11 @@ import {
   legalMoves,
   pieceKind,
   pieceSide,
-  type XiangqiBoard,
-  type XiangqiKind,
-  type XiangqiMove,
-  type XiangqiSide,
-} from './xiangqi'
+  type ChessBoard,
+  type ChessKind,
+  type ChessMove,
+  type ChessSide,
+} from './chess'
 
 // 内部用整数棋盘原地走子、撤子，速度足够做更深层的搜索
 const K = 1
@@ -16,7 +16,7 @@ const N = 4
 const R = 5
 const C = 6
 const P = 7
-const KIND_CODE: Record<XiangqiKind, number> = { k: K, a: A, b: B, n: N, r: R, c: C, p: P }
+const KIND_CODE: Record<ChessKind, number> = { k: K, a: A, b: B, n: N, r: R, c: C, p: P }
 const VALUE = [0, 0, 200, 210, 430, 1000, 480, 80]
 
 const MATE = 100_000
@@ -221,7 +221,7 @@ const UPPER = 3
 const encode = (from: number, to: number) => from | (to << 7)
 const fromOf = (m: number) => m & 127
 const toOf = (m: number) => m >> 7
-const decode = (m: number): XiangqiMove => ({ from: fromOf(m), to: toOf(m) })
+const decode = (m: number): ChessMove => ({ from: fromOf(m), to: toOf(m) })
 
 class Searcher {
   b = new Int8Array(90)
@@ -242,7 +242,7 @@ class Searcher {
   evasionLimit = 16
   attacker = -1
 
-  constructor(board: XiangqiBoard, side: XiangqiSide) {
+  constructor(board: ChessBoard, side: ChessSide) {
     for (let i = 0; i < 90; i++) {
       const p = board[i]
       if (!p) continue
@@ -606,24 +606,24 @@ function fromTT(v: number, ply: number) {
 }
 
 /** 本地搜索选一步；没有合法着法时返回 null */
-export function pickXiangqiMove(
-  board: XiangqiBoard,
-  side: XiangqiSide,
+export function pickChessMove(
+  board: ChessBoard,
+  side: ChessSide,
   opts?: {
     depth?: number
     nodeCap?: number
     timeMs?: number
-    avoid?: (move: XiangqiMove) => boolean
+    avoid?: (move: ChessMove) => boolean
     /** 开局库推荐的一步；确认不吃亏就照走 */
-    book?: XiangqiMove | null
+    book?: ChessMove | null
     /** 开局库这步最多能比最佳着法差多少；飞刀布局允许弃子 */
     bookSlack?: number
     /** 飞刀展开期：给合思路的着法加分，并更看重进攻 */
-    bias?: (move: XiangqiMove) => number
+    bias?: (move: ChessMove) => number
     /** 开局库这步被否决后，改用这套加权重新搜索 */
-    fallbackBias?: (move: XiangqiMove) => number
+    fallbackBias?: (move: ChessMove) => number
   },
-): XiangqiMove | null {
+): ChessMove | null {
   const all = legalMoves(board, side)
   const allowed = opts?.avoid ? all.filter((move) => !opts.avoid!(move)) : all
   const moves = allowed.length > 0 ? allowed : all
@@ -694,7 +694,7 @@ export function pickXiangqiMove(
     return decode(book)
   }
   if (booked && opts?.fallbackBias) {
-    return pickXiangqiMove(board, side, { ...opts, book: null, bias: opts.fallbackBias, fallbackBias: undefined })
+    return pickChessMove(board, side, { ...opts, book: null, bias: opts.fallbackBias, fallbackBias: undefined })
   }
   return decode(best)
 }

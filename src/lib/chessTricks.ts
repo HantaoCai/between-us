@@ -2,7 +2,7 @@ import {
   applyMove,
   canMove,
   formatMove,
-  initialXiangqiBoard,
+  initialChessBoard,
   isInCheck,
   legalMoves,
   moveTradeLoss,
@@ -10,17 +10,17 @@ import {
   pieceAttacks,
   pieceKind,
   pieceSide,
-  type XiangqiBoard,
-  type XiangqiKind,
-  type XiangqiMove,
-  type XiangqiPiece,
-  type XiangqiPlayed,
-  type XiangqiSide,
-} from './xiangqi'
+  type ChessBoard,
+  type ChessKind,
+  type ChessMove,
+  type ChessPiece,
+  type ChessPlayed,
+  type ChessSide,
+} from './chess'
 
 type TrickLine = {
   /** 这一局里摆飞刀的一方 */
-  owner: XiangqiSide
+  owner: ChessSide
   moves: string
 }
 
@@ -28,7 +28,7 @@ const red = (moves: string): TrickLine => ({ owner: 'red', moves })
 const black = (moves: string): TrickLine => ({ owner: 'black', moves })
 
 /** 每套飞刀的主线和常见应法；同一局面有多个走法时取靠前的 */
-export const XIANGQI_TRICK_LINES: Record<string, TrickLine[]> = {
+export const CHESS_TRICK_LINES: Record<string, TrickLine[]> = {
   blindDog: [
     // 《韬略元机》弃卒得马一路
     black('兵七进一 卒3进1 兵七进一 象3进5 兵七进一 马2进4 兵七平六 车1平3 相七进五 车3进8 仕六进五 车3平2 马八进六 车2平4'),
@@ -97,10 +97,10 @@ export function normalizeNotation(text: string): string {
 }
 
 /** 从开局起解析一整串记谱 */
-export function parseTrickLine(line: string): Array<{ board: XiangqiBoard; move: XiangqiMove; side: XiangqiSide }> {
-  let board = initialXiangqiBoard()
-  let side: XiangqiSide = 'red'
-  const out: Array<{ board: XiangqiBoard; move: XiangqiMove; side: XiangqiSide }> = []
+export function parseTrickLine(line: string): Array<{ board: ChessBoard; move: ChessMove; side: ChessSide }> {
+  let board = initialChessBoard()
+  let side: ChessSide = 'red'
+  const out: Array<{ board: ChessBoard; move: ChessMove; side: ChessSide }> = []
   for (const text of line.trim().split(/\s+/)) {
     const want = normalizeNotation(text)
     const move = legalMoves(board, side).find((m) => normalizeNotation(formatMove(board, m)) === want)
@@ -125,12 +125,12 @@ function orient(i: number, o: Oriented): number {
   return row * 9 + col
 }
 
-function swapPiece(p: XiangqiPiece, o: Oriented): XiangqiPiece {
+function swapPiece(p: ChessPiece, o: Oriented): ChessPiece {
   return o.swap ? `${p[0] === 'r' ? 'b' : 'r'}${pieceKind(p)}` : p
 }
 
 /** 统一成「飞刀方执红」的局面键 */
-function trickKey(board: XiangqiBoard, o: Oriented): string {
+function trickKey(board: ChessBoard, o: Oriented): string {
   const cells = new Array<string>(90).fill('--')
   for (let i = 0; i < 90; i++) {
     const p = board[i]
@@ -148,15 +148,15 @@ const SWAPPED: Oriented[] = [
   { mirror: true, swap: true },
 ]
 
-type Step = { board: XiangqiBoard; move: XiangqiMove; mine: boolean }
-type Book = { entries: Map<string, XiangqiMove>; lines: Array<{ owner: XiangqiSide; steps: Step[] }> }
+type Step = { board: ChessBoard; move: ChessMove; mine: boolean }
+type Book = { entries: Map<string, ChessMove>; lines: Array<{ owner: ChessSide; steps: Step[] }> }
 const books = new Map<string, Book>()
 
 function trickBook(id: string): Book {
   const cached = books.get(id)
   if (cached) return cached
   const book: Book = { entries: new Map(), lines: [] }
-  for (const line of XIANGQI_TRICK_LINES[id] ?? []) {
+  for (const line of CHESS_TRICK_LINES[id] ?? []) {
     const steps = parseTrickLine(line.moves)
     book.lines.push({
       owner: line.owner,
@@ -178,7 +178,7 @@ function trickBook(id: string): Book {
 }
 
 /** 在变例树里找当前局面的下一手，左右镜像都能命中 */
-export function xiangqiTrickMove(board: XiangqiBoard, side: XiangqiSide, id: string): XiangqiMove | null {
+export function chessTrickMove(board: ChessBoard, side: ChessSide, id: string): ChessMove | null {
   const book = trickBook(id)
   for (const o of side === 'red' ? ORIENTS : SWAPPED) {
     const hit = book.entries.get(trickKey(board, o))
@@ -188,12 +188,12 @@ export function xiangqiTrickMove(board: XiangqiBoard, side: XiangqiSide, id: str
 }
 
 const flip = (i: number, mirror: boolean) => (mirror ? i - (i % 9) * 2 + 8 : i)
-const turn = (m: XiangqiMove, mirror: boolean): XiangqiMove => ({ from: flip(m.from, mirror), to: flip(m.to, mirror) })
-const same = (a: XiangqiMove, b: XiangqiMove) => a.from === b.from && a.to === b.to
+const turn = (m: ChessMove, mirror: boolean): ChessMove => ({ from: flip(m.from, mirror), to: flip(m.to, mirror) })
+const same = (a: ChessMove, b: ChessMove) => a.from === b.from && a.to === b.to
 
-const VALUE: Record<XiangqiKind, number> = { k: 0, r: 9, n: 4, c: 4.5, a: 2, b: 2, p: 1 }
+const VALUE: Record<ChessKind, number> = { k: 0, r: 9, n: 4, c: 4.5, a: 2, b: 2, p: 1 }
 
-function materialBalance(board: XiangqiBoard, side: XiangqiSide): number {
+function materialBalance(board: ChessBoard, side: ChessSide): number {
   let sum = 0
   for (const p of board) {
     if (p) sum += (pieceSide(p) === side ? 1 : -1) * VALUE[pieceKind(p)]
@@ -202,10 +202,10 @@ function materialBalance(board: XiangqiBoard, side: XiangqiSide): number {
 }
 
 /** 飞刀方是否还在这套布局的展开期 */
-export function xiangqiTrickActive(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  history: readonly XiangqiPlayed[],
+export function chessTrickActive(
+  board: ChessBoard,
+  side: ChessSide,
+  history: readonly ChessPlayed[],
   id: string,
 ): boolean {
   const own = history.filter((m) => pieceSide(m.piece) === side).length
@@ -214,12 +214,12 @@ export function xiangqiTrickActive(
   return own < 20 && materialBalance(board, side) > limit
 }
 
-function forwardOf(side: XiangqiSide, i: number): number {
+function forwardOf(side: ChessSide, i: number): number {
   const row = Math.floor(i / 9)
   return side === 'red' ? 9 - row : row
 }
 
-function targetsOf(board: XiangqiBoard, from: number): number[] {
+function targetsOf(board: ChessBoard, from: number): number[] {
   const side = pieceSide(board[from]!)
   const out: number[] = []
   for (let to = 0; to < 90; to++) {
@@ -229,7 +229,7 @@ function targetsOf(board: XiangqiBoard, from: number): number[] {
   return out
 }
 
-function centralCannon(board: XiangqiBoard, i: number, side: XiangqiSide): boolean {
+function centralCannon(board: ChessBoard, i: number, side: ChessSide): boolean {
   if (i % 9 !== 4) return false
   const king = board.indexOf(side === 'red' ? 'bk' : 'rk')
   if (king % 9 !== 4) return false
@@ -240,7 +240,7 @@ function centralCannon(board: XiangqiBoard, i: number, side: XiangqiSide): boole
 }
 
 /** 全盘己方大子正在攻击的对方大子数 */
-function threatsOf(board: XiangqiBoard, side: XiangqiSide): number {
+function threatsOf(board: ChessBoard, side: ChessSide): number {
   let n = 0
   const prey: number[] = []
   for (let i = 0; i < 90; i++) {
@@ -258,7 +258,7 @@ function threatsOf(board: XiangqiBoard, side: XiangqiSide): number {
 }
 
 /** 离开变例树后，按飞刀思路给候选着法加分（单位与搜索评分一致） */
-export function xiangqiTrickBias(board: XiangqiBoard, side: XiangqiSide, id: string): (move: XiangqiMove) => number {
+export function chessTrickBias(board: ChessBoard, side: ChessSide, id: string): (move: ChessMove) => number {
   const balance = materialBalance(board, side)
   const weight = balance < -2 ? 0.7 : 1
   const invader = new Set<number>()
@@ -345,20 +345,20 @@ export function xiangqiTrickBias(board: XiangqiBoard, side: XiangqiSide, id: str
 }
 
 /** 偏离原谱时，沿最接近的一条线继续己方的同一套走法 */
-export function xiangqiTrickFollow(
-  board: XiangqiBoard,
-  side: XiangqiSide,
+export function chessTrickFollow(
+  board: ChessBoard,
+  side: ChessSide,
   id: string,
-  history: readonly XiangqiPlayed[],
-): XiangqiMove | null {
+  history: readonly ChessPlayed[],
+): ChessMove | null {
   const mine = history.filter((m) => pieceSide(m.piece) === side)
   const theirs = history.filter((m) => pieceSide(m.piece) !== side)
   if (!mine.length) return null
   const bait = id === 'blindDog' ? 1 : 4
-  const lost = (m: XiangqiPlayed) => !!m.captured && VALUE[pieceKind(m.captured)] >= bait
+  const lost = (m: ChessPlayed) => !!m.captured && VALUE[pieceKind(m.captured)] >= bait
   const enemyLost = theirs.some(lost)
 
-  const options: Array<{ move: XiangqiMove; score: number }> = []
+  const options: Array<{ move: ChessMove; score: number }> = []
   for (const line of trickBook(id).lines) {
     if (line.owner !== side) continue
     const own = line.steps.filter((s) => s.mine)
@@ -385,7 +385,7 @@ export function xiangqiTrickFollow(
       if (isInCheck(recorded, enemy) && !isInCheck(after, enemy)) continue
       if (moveTradeLoss(board, side, move) > moveTradeLoss(next.board, side, next.move)) continue
       // 原谱这一手威胁的大子，现在也得威胁得到
-      const threats = (b: XiangqiBoard, at: number) =>
+      const threats = (b: ChessBoard, at: number) =>
         targetsOf(b, at).filter((t) => VALUE[pieceKind(b[t]!)] >= 4).length
       if (threats(recorded, next.move.to) > 0 && threats(after, move.to) === 0 && mine.length > 3) continue
       const matched = theirs.filter((m, i) => other[i] && same(m, turn(other[i]!.move, mirror))).length
@@ -401,7 +401,7 @@ export function xiangqiTrickFollow(
 }
 
 // 起手在右半边的红方视角 [棋子, 起点行, 起点列, 目标行, 目标列]
-type Aim = [XiangqiKind, number, number, number, number]
+type Aim = [ChessKind, number, number, number, number]
 
 /** 弃子之后原谱走不下去时，依次尝试的进攻着法 */
 const AIMS: Record<string, Aim[]> = {
@@ -440,11 +440,11 @@ const AIMS: Record<string, Aim[]> = {
 }
 
 function attackAfterSacrifice(
-  board: XiangqiBoard,
-  side: XiangqiSide,
+  board: ChessBoard,
+  side: ChessSide,
   id: string,
-  mine: readonly XiangqiPlayed[],
-): XiangqiMove | null {
+  mine: readonly ChessPlayed[],
+): ChessMove | null {
   const aims = AIMS[id]
   if (!aims || side !== 'red' || mine.length > 12) return null
   const mirror = mine[0]!.from % 9 < 4

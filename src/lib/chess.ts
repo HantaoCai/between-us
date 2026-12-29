@@ -1,25 +1,25 @@
-export const XIANGQI_COLS = 9
-export const XIANGQI_ROWS = 10
-export const XIANGQI_CELLS = XIANGQI_COLS * XIANGQI_ROWS
+export const CHESS_COLS = 9
+export const CHESS_ROWS = 10
+export const CHESS_CELLS = CHESS_COLS * CHESS_ROWS
 
-export type XiangqiSide = 'red' | 'black'
-export type XiangqiKind = 'k' | 'a' | 'b' | 'n' | 'r' | 'c' | 'p'
+export type ChessSide = 'red' | 'black'
+export type ChessKind = 'k' | 'a' | 'b' | 'n' | 'r' | 'c' | 'p'
 /** 红方 r 开头，黑方 b 开头，如 rk 帅、bc 炮 */
-export type XiangqiPiece = `${'r' | 'b'}${XiangqiKind}`
-export type XiangqiBoard = Array<XiangqiPiece | null>
+export type ChessPiece = `${'r' | 'b'}${ChessKind}`
+export type ChessBoard = Array<ChessPiece | null>
 
-export type XiangqiMove = { from: number; to: number }
+export type ChessMove = { from: number; to: number }
 
-export type XiangqiPlayed = XiangqiMove & {
-  piece: XiangqiPiece
-  captured: XiangqiPiece | null
+export type ChessPlayed = ChessMove & {
+  piece: ChessPiece
+  captured: ChessPiece | null
 }
 
-export type XiangqiOutcome = 'check' | 'mate' | 'stalemate' | null
+export type ChessOutcome = 'check' | 'mate' | 'stalemate' | null
 
-const KINDS = new Set<XiangqiKind>(['k', 'a', 'b', 'n', 'r', 'c', 'p'])
+const KINDS = new Set<ChessKind>(['k', 'a', 'b', 'n', 'r', 'c', 'p'])
 
-export const PIECE_LABEL: Record<XiangqiPiece, string> = {
+export const PIECE_LABEL: Record<ChessPiece, string> = {
   rk: '帥',
   ra: '仕',
   rb: '相',
@@ -39,113 +39,113 @@ export const PIECE_LABEL: Record<XiangqiPiece, string> = {
 const RED_NUM = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_NUM = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 
-export function xiangqiIndex(row: number, col: number): number {
-  return row * XIANGQI_COLS + col
+export function chessIndex(row: number, col: number): number {
+  return row * CHESS_COLS + col
 }
 
-export function xiangqiRowCol(index: number): { row: number; col: number } {
-  return { row: Math.floor(index / XIANGQI_COLS), col: index % XIANGQI_COLS }
+export function chessRowCol(index: number): { row: number; col: number } {
+  return { row: Math.floor(index / CHESS_COLS), col: index % CHESS_COLS }
 }
 
-export function inXiangqiBounds(row: number, col: number): boolean {
-  return row >= 0 && row < XIANGQI_ROWS && col >= 0 && col < XIANGQI_COLS
+export function inChessBounds(row: number, col: number): boolean {
+  return row >= 0 && row < CHESS_ROWS && col >= 0 && col < CHESS_COLS
 }
 
-export function isXiangqiPiece(value: unknown): value is XiangqiPiece {
+export function isChessPiece(value: unknown): value is ChessPiece {
   if (typeof value !== 'string' || value.length !== 2) return false
   const side = value[0]
-  const kind = value[1] as XiangqiKind
+  const kind = value[1] as ChessKind
   return (side === 'r' || side === 'b') && KINDS.has(kind)
 }
 
-export function pieceSide(piece: XiangqiPiece): XiangqiSide {
+export function pieceSide(piece: ChessPiece): ChessSide {
   return piece[0] === 'r' ? 'red' : 'black'
 }
 
-export function pieceKind(piece: XiangqiPiece): XiangqiKind {
-  return piece[1] as XiangqiKind
+export function pieceKind(piece: ChessPiece): ChessKind {
+  return piece[1] as ChessKind
 }
 
-export function otherSide(side: XiangqiSide): XiangqiSide {
+export function otherSide(side: ChessSide): ChessSide {
   return side === 'red' ? 'black' : 'red'
 }
 
-export function sideCode(side: XiangqiSide): 'r' | 'b' {
+export function sideCode(side: ChessSide): 'r' | 'b' {
   return side === 'red' ? 'r' : 'b'
 }
 
-export function emptyXiangqiBoard(): XiangqiBoard {
-  return Array.from({ length: XIANGQI_CELLS }, () => null)
+export function emptyChessBoard(): ChessBoard {
+  return Array.from({ length: CHESS_CELLS }, () => null)
 }
 
 /** 红在下、黑在上的标准开局 */
-export function initialXiangqiBoard(): XiangqiBoard {
-  const board = emptyXiangqiBoard()
-  const back: XiangqiKind[] = ['r', 'n', 'b', 'a', 'k', 'a', 'b', 'n', 'r']
-  for (let col = 0; col < XIANGQI_COLS; col++) {
-    board[xiangqiIndex(0, col)] = `b${back[col]}`
-    board[xiangqiIndex(9, col)] = `r${back[col]}`
+export function initialChessBoard(): ChessBoard {
+  const board = emptyChessBoard()
+  const back: ChessKind[] = ['r', 'n', 'b', 'a', 'k', 'a', 'b', 'n', 'r']
+  for (let col = 0; col < CHESS_COLS; col++) {
+    board[chessIndex(0, col)] = `b${back[col]}`
+    board[chessIndex(9, col)] = `r${back[col]}`
   }
-  board[xiangqiIndex(2, 1)] = 'bc'
-  board[xiangqiIndex(2, 7)] = 'bc'
-  board[xiangqiIndex(7, 1)] = 'rc'
-  board[xiangqiIndex(7, 7)] = 'rc'
+  board[chessIndex(2, 1)] = 'bc'
+  board[chessIndex(2, 7)] = 'bc'
+  board[chessIndex(7, 1)] = 'rc'
+  board[chessIndex(7, 7)] = 'rc'
   for (const col of [0, 2, 4, 6, 8]) {
-    board[xiangqiIndex(3, col)] = 'bp'
-    board[xiangqiIndex(6, col)] = 'rp'
+    board[chessIndex(3, col)] = 'bp'
+    board[chessIndex(6, col)] = 'rp'
   }
   return board
 }
 
-export function cloneXiangqiBoard(board: XiangqiBoard): XiangqiBoard {
+export function cloneChessBoard(board: ChessBoard): ChessBoard {
   return board.slice()
 }
 
-export function boardFromFlat(cells: unknown): XiangqiBoard | null {
-  if (!Array.isArray(cells) || cells.length !== XIANGQI_CELLS) return null
-  const next = emptyXiangqiBoard()
+export function boardFromFlat(cells: unknown): ChessBoard | null {
+  if (!Array.isArray(cells) || cells.length !== CHESS_CELLS) return null
+  const next = emptyChessBoard()
   for (let i = 0; i < cells.length; i++) {
     const v = cells[i]
-    if (v !== null && !isXiangqiPiece(v)) return null
+    if (v !== null && !isChessPiece(v)) return null
     next[i] = v
   }
   return next
 }
 
-function inPalace(side: XiangqiSide, row: number, col: number): boolean {
+function inPalace(side: ChessSide, row: number, col: number): boolean {
   if (col < 3 || col > 5) return false
   return side === 'red' ? row >= 7 && row <= 9 : row >= 0 && row <= 2
 }
 
-function crossedRiver(side: XiangqiSide, row: number): boolean {
+function crossedRiver(side: ChessSide, row: number): boolean {
   return side === 'red' ? row <= 4 : row >= 5
 }
 
-function findKing(board: XiangqiBoard, side: XiangqiSide): number {
-  const king: XiangqiPiece = side === 'red' ? 'rk' : 'bk'
+function findKing(board: ChessBoard, side: ChessSide): number {
+  const king: ChessPiece = side === 'red' ? 'rk' : 'bk'
   return board.indexOf(king)
 }
 
 /** 将帅同一直线且中间无子 */
-export function kingsFace(board: XiangqiBoard): boolean {
+export function kingsFace(board: ChessBoard): boolean {
   const red = findKing(board, 'red')
   const black = findKing(board, 'black')
   if (red < 0 || black < 0) return false
-  const rc = red % XIANGQI_COLS
-  const bc = black % XIANGQI_COLS
+  const rc = red % CHESS_COLS
+  const bc = black % CHESS_COLS
   if (rc !== bc) return false
-  const r1 = Math.floor(red / XIANGQI_COLS)
-  const r2 = Math.floor(black / XIANGQI_COLS)
+  const r1 = Math.floor(red / CHESS_COLS)
+  const r2 = Math.floor(black / CHESS_COLS)
   const lo = Math.min(r1, r2)
   const hi = Math.max(r1, r2)
   for (let row = lo + 1; row < hi; row++) {
-    if (board[xiangqiIndex(row, rc)]) return false
+    if (board[chessIndex(row, rc)]) return false
   }
   return true
 }
 
 function blockersBetween(
-  board: XiangqiBoard,
+  board: ChessBoard,
   row: number,
   col: number,
   tr: number,
@@ -157,7 +157,7 @@ function blockersBetween(
   let c = col + dc
   let n = 0
   while (r !== tr || c !== tc) {
-    if (board[xiangqiIndex(r, c)]) n++
+    if (board[chessIndex(r, c)]) n++
     r += dr
     c += dc
   }
@@ -166,7 +166,7 @@ function blockersBetween(
 
 /** 某子能否攻击到目标格（不含将帅照面，照面单独算） */
 export function pieceAttacks(
-  board: XiangqiBoard,
+  board: ChessBoard,
   from: number,
   target: number,
 ): boolean {
@@ -174,8 +174,8 @@ export function pieceAttacks(
   if (!piece || from === target) return false
   const side = pieceSide(piece)
   const kind = pieceKind(piece)
-  const { row, col } = xiangqiRowCol(from)
-  const { row: tr, col: tc } = xiangqiRowCol(target)
+  const { row, col } = chessRowCol(from)
+  const { row: tr, col: tc } = chessRowCol(target)
   const dr = tr - row
   const dc = tc - col
   const adr = Math.abs(dr)
@@ -191,13 +191,13 @@ export function pieceAttacks(
     if (adr !== 2 || adc !== 2) return false
     if (side === 'red' && tr < 5) return false
     if (side === 'black' && tr > 4) return false
-    return board[xiangqiIndex(row + dr / 2, col + dc / 2)] == null
+    return board[chessIndex(row + dr / 2, col + dc / 2)] == null
   }
   if (kind === 'n') {
     if (!((adr === 2 && adc === 1) || (adr === 1 && adc === 2))) return false
     const lr = adr === 2 ? row + Math.sign(dr) : row
     const lc = adc === 2 ? col + Math.sign(dc) : col
-    return board[xiangqiIndex(lr, lc)] == null
+    return board[chessIndex(lr, lc)] == null
   }
   if (kind === 'r') {
     if (dr !== 0 && dc !== 0) return false
@@ -218,9 +218,9 @@ export function pieceAttacks(
 }
 
 function squareAttacked(
-  board: XiangqiBoard,
+  board: ChessBoard,
   target: number,
-  by: XiangqiSide,
+  by: ChessSide,
 ): boolean {
   for (let i = 0; i < board.length; i++) {
     const piece = board[i]
@@ -230,7 +230,7 @@ function squareAttacked(
   return false
 }
 
-export function isInCheck(board: XiangqiBoard, side: XiangqiSide): boolean {
+export function isInCheck(board: ChessBoard, side: ChessSide): boolean {
   const king = findKing(board, side)
   if (king < 0) return true
   if (kingsFace(board)) return true
@@ -238,26 +238,26 @@ export function isInCheck(board: XiangqiBoard, side: XiangqiSide): boolean {
 }
 
 function pushIfEmptyOrEnemy(
-  board: XiangqiBoard,
-  side: XiangqiSide,
+  board: ChessBoard,
+  side: ChessSide,
   from: number,
   row: number,
   col: number,
-  out: XiangqiMove[],
+  out: ChessMove[],
 ) {
-  if (!inXiangqiBounds(row, col)) return
-  const to = xiangqiIndex(row, col)
+  if (!inChessBounds(row, col)) return
+  const to = chessIndex(row, col)
   const dest = board[to]
   if (dest && pieceSide(dest) === side) return
   out.push({ from, to })
 }
 
-function genPseudoFrom(board: XiangqiBoard, from: number, out: XiangqiMove[]) {
+function genPseudoFrom(board: ChessBoard, from: number, out: ChessMove[]) {
   const piece = board[from]
   if (!piece) return
   const side = pieceSide(piece)
   const kind = pieceKind(piece)
-  const { row, col } = xiangqiRowCol(from)
+  const { row, col } = chessRowCol(from)
 
   if (kind === 'k') {
     for (const [dr, dc] of [
@@ -296,10 +296,10 @@ function genPseudoFrom(board: XiangqiBoard, from: number, out: XiangqiMove[]) {
     ] as const) {
       const tr = row + dr
       const tc = col + dc
-      if (!inXiangqiBounds(tr, tc)) continue
+      if (!inChessBounds(tr, tc)) continue
       if (side === 'red' && tr < 5) continue
       if (side === 'black' && tr > 4) continue
-      if (board[xiangqiIndex(row + dr / 2, col + dc / 2)]) continue
+      if (board[chessIndex(row + dr / 2, col + dc / 2)]) continue
       pushIfEmptyOrEnemy(board, side, from, tr, tc, out)
     }
     return
@@ -317,7 +317,7 @@ function genPseudoFrom(board: XiangqiBoard, from: number, out: XiangqiMove[]) {
       [1, 2, 0, 1],
     ]
     for (const [dr, dc, lr, lc] of hops) {
-      if (board[xiangqiIndex(row + lr, col + lc)]) continue
+      if (board[chessIndex(row + lr, col + lc)]) continue
       pushIfEmptyOrEnemy(board, side, from, row + dr, col + dc, out)
     }
     return
@@ -333,8 +333,8 @@ function genPseudoFrom(board: XiangqiBoard, from: number, out: XiangqiMove[]) {
       let r = row + dr
       let c = col + dc
       let jumped = false
-      while (inXiangqiBounds(r, c)) {
-        const to = xiangqiIndex(r, c)
+      while (inChessBounds(r, c)) {
+        const to = chessIndex(r, c)
         const dest = board[to]
         if (kind === 'r') {
           if (!dest) out.push({ from, to })
@@ -364,7 +364,7 @@ function genPseudoFrom(board: XiangqiBoard, from: number, out: XiangqiMove[]) {
   }
 }
 
-export function applyMove(board: XiangqiBoard, move: XiangqiMove): XiangqiBoard {
+export function applyMove(board: ChessBoard, move: ChessMove): ChessBoard {
   const next = board.slice()
   next[move.to] = next[move.from]
   next[move.from] = null
@@ -372,13 +372,13 @@ export function applyMove(board: XiangqiBoard, move: XiangqiMove): XiangqiBoard 
 }
 
 export function playMove(
-  board: XiangqiBoard,
-  move: XiangqiMove,
-): { board: XiangqiBoard; played: XiangqiPlayed } | null {
+  board: ChessBoard,
+  move: ChessMove,
+): { board: ChessBoard; played: ChessPlayed } | null {
   const piece = board[move.from]
   if (!piece) return null
-  if (move.from < 0 || move.from >= XIANGQI_CELLS) return null
-  if (move.to < 0 || move.to >= XIANGQI_CELLS) return null
+  if (move.from < 0 || move.from >= CHESS_CELLS) return null
+  if (move.to < 0 || move.to >= CHESS_CELLS) return null
   const captured = board[move.to]
   if (captured && pieceSide(captured) === pieceSide(piece)) return null
   return {
@@ -387,7 +387,7 @@ export function playMove(
   }
 }
 
-export function undoPlayed(board: XiangqiBoard, played: XiangqiPlayed): XiangqiBoard {
+export function undoPlayed(board: ChessBoard, played: ChessPlayed): ChessBoard {
   const next = board.slice()
   next[played.from] = played.piece
   next[played.to] = played.captured
@@ -395,7 +395,7 @@ export function undoPlayed(board: XiangqiBoard, played: XiangqiPlayed): XiangqiB
 }
 
 /** 人机悔棋要退回的步数：自己上一手，外加对方随后的应着 */
-export function soloUndoSteps(history: readonly XiangqiPlayed[], side: XiangqiSide): number {
+export function soloUndoSteps(history: readonly ChessPlayed[], side: ChessSide): number {
   const last = history[history.length - 1]
   if (!last) return 0
   if (pieceSide(last.piece) === side) return 1
@@ -403,34 +403,34 @@ export function soloUndoSteps(history: readonly XiangqiPlayed[], side: XiangqiSi
   return prev && pieceSide(prev.piece) === side ? 2 : 0
 }
 
-export const XIANGQI_QUIET_DRAW = 80
+export const CHESS_QUIET_DRAW = 80
 
 const QUIET_WARNINGS = [60, 70] as const
 
 /** 连续未吃子到 60、70 步时的提醒，多留一步以免被对方应着盖掉 */
-export function quietDrawWarning(history: readonly XiangqiPlayed[]): number | null {
+export function quietDrawWarning(history: readonly ChessPlayed[]): number | null {
   const quiet = quietMoveCount(history)
   return QUIET_WARNINGS.find((mark) => quiet === mark || quiet === mark + 1) ?? null
 }
 
 /** 自上一次吃子以来连续走了多少步（双方各算一步） */
-export function quietMoveCount(history: readonly XiangqiPlayed[]): number {
+export function quietMoveCount(history: readonly ChessPlayed[]): number {
   let count = 0
   for (let i = history.length - 1; i >= 0 && history[i]!.captured == null; i--) count++
   return count
 }
 
-function isLegalMove(board: XiangqiBoard, side: XiangqiSide, move: XiangqiMove): boolean {
+function isLegalMove(board: ChessBoard, side: ChessSide, move: ChessMove): boolean {
   const piece = board[move.from]
   if (!piece || pieceSide(piece) !== side) return false
-  const pseudo: XiangqiMove[] = []
+  const pseudo: ChessMove[] = []
   genPseudoFrom(board, move.from, pseudo)
   if (!pseudo.some((m) => m.to === move.to)) return false
   return !isInCheck(applyMove(board, move), side)
 }
 
-export function legalMoves(board: XiangqiBoard, side: XiangqiSide): XiangqiMove[] {
-  const pseudo: XiangqiMove[] = []
+export function legalMoves(board: ChessBoard, side: ChessSide): ChessMove[] {
+  const pseudo: ChessMove[] = []
   for (let i = 0; i < board.length; i++) {
     const piece = board[i]
     if (piece && pieceSide(piece) === side) genPseudoFrom(board, i, pseudo)
@@ -439,40 +439,40 @@ export function legalMoves(board: XiangqiBoard, side: XiangqiSide): XiangqiMove[
 }
 
 export function legalMovesFrom(
-  board: XiangqiBoard,
-  side: XiangqiSide,
+  board: ChessBoard,
+  side: ChessSide,
   from: number,
-): XiangqiMove[] {
+): ChessMove[] {
   const piece = board[from]
   if (!piece || pieceSide(piece) !== side) return []
-  const pseudo: XiangqiMove[] = []
+  const pseudo: ChessMove[] = []
   genPseudoFrom(board, from, pseudo)
   return pseudo.filter((move) => !isInCheck(applyMove(board, move), side))
 }
 
 export function canMove(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  move: XiangqiMove,
+  board: ChessBoard,
+  side: ChessSide,
+  move: ChessMove,
 ): boolean {
   return isLegalMove(board, side, move)
 }
 
 /** 落子后这步走的子是否会被对方下一步吃到 */
 export function moveLeavesPieceHung(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  move: XiangqiMove,
+  board: ChessBoard,
+  side: ChessSide,
+  move: ChessMove,
 ): boolean {
   if (!isLegalMove(board, side, move)) return false
   const next = applyMove(board, move)
   return squareAttacked(next, move.to, otherSide(side))
 }
 
-const MAJOR_HANG_KINDS = new Set<XiangqiKind>(['r', 'n', 'c'])
+const MAJOR_HANG_KINDS = new Set<ChessKind>(['r', 'n', 'c'])
 
 /** 兑子估值：马炮同价、士象同价，互兑不亏 */
-const TRADE_VALUE: Record<XiangqiKind, number> = {
+const TRADE_VALUE: Record<ChessKind, number> = {
   k: 1000,
   r: 9,
   n: 4.5,
@@ -482,7 +482,7 @@ const TRADE_VALUE: Record<XiangqiKind, number> = {
   p: 1,
 }
 
-function cheapestCapture(board: XiangqiBoard, side: XiangqiSide, to: number): number {
+function cheapestCapture(board: ChessBoard, side: ChessSide, to: number): number {
   let best = -1
   for (let from = 0; from < board.length; from++) {
     const piece = board[from]
@@ -496,7 +496,7 @@ function cheapestCapture(board: XiangqiBoard, side: XiangqiSide, to: number): nu
 }
 
 /** side 在 to 这一格继续吃子、双方各自算清后能拿到的子力 */
-function exchangeGain(board: XiangqiBoard, side: XiangqiSide, to: number): number {
+function exchangeGain(board: ChessBoard, side: ChessSide, to: number): number {
   const victim = board[to]
   if (!victim || pieceSide(victim) === side) return 0
   const from = cheapestCapture(board, side, to)
@@ -507,7 +507,7 @@ function exchangeGain(board: XiangqiBoard, side: XiangqiSide, to: number): numbe
 }
 
 /** 落子后在落点上兑完子，这步净亏了多少；不亏为 0 */
-export function moveTradeLoss(board: XiangqiBoard, side: XiangqiSide, move: XiangqiMove): number {
+export function moveTradeLoss(board: ChessBoard, side: ChessSide, move: ChessMove): number {
   if (!isLegalMove(board, side, move)) return 0
   const captured = board[move.to]
   const next = applyMove(board, move)
@@ -521,9 +521,9 @@ export function moveTradeLoss(board: XiangqiBoard, side: XiangqiSide, move: Xian
 
 /** 车马炮等大子走到亏子位，属于明显误点 */
 export function isMajorHangMisstep(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  move: XiangqiMove,
+  board: ChessBoard,
+  side: ChessSide,
+  move: ChessMove,
 ): boolean {
   const piece = board[move.from]
   if (!piece || pieceSide(piece) !== side) return false
@@ -534,17 +534,17 @@ export function isMajorHangMisstep(
 export type MoveHangRisk = 'none' | 'minor' | 'major'
 
 export function moveHangRisk(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  move: XiangqiMove,
+  board: ChessBoard,
+  side: ChessSide,
+  move: ChessMove,
 ): MoveHangRisk {
   if (moveTradeLoss(board, side, move) <= 0) return 'none'
   return MAJOR_HANG_KINDS.has(pieceKind(board[move.from]!)) ? 'major' : 'minor'
 }
 
 export function hangRiskByTargets(
-  board: XiangqiBoard,
-  side: XiangqiSide,
+  board: ChessBoard,
+  side: ChessSide,
   from: number,
 ): Map<number, MoveHangRisk> {
   const out = new Map<number, MoveHangRisk>()
@@ -557,8 +557,8 @@ export function hangRiskByTargets(
 
 /** 从 from 出发可白吃的无根敌子（吃掉后对方无法在落点吃回） */
 export function freeCaptureTargets(
-  board: XiangqiBoard,
-  side: XiangqiSide,
+  board: ChessBoard,
+  side: ChessSide,
   from: number,
 ): Set<number> {
   const out = new Set<number>()
@@ -571,7 +571,7 @@ export function freeCaptureTargets(
   return out
 }
 
-export type XiangqiTargetHints = {
+export type ChessTargetHints = {
   targets: Set<number>
   freeCaptures: Set<number>
   hangRisks: Map<number, 'minor' | 'major'>
@@ -579,10 +579,10 @@ export type XiangqiTargetHints = {
 
 /** 一次遍历合法走法，同时得出可走格、可白吃无根敌子与送吃风险 */
 export function analyzeTargets(
-  board: XiangqiBoard,
-  side: XiangqiSide,
+  board: ChessBoard,
+  side: ChessSide,
   from: number,
-): XiangqiTargetHints {
+): ChessTargetHints {
   const targets = new Set<number>()
   const freeCaptures = new Set<number>()
   const hangRisks = new Map<number, 'minor' | 'major'>()
@@ -600,13 +600,13 @@ export function analyzeTargets(
 }
 
 /** side 一方正被攻击且无根的棋子（将帅除外）：被攻击格 → 攻击它的子所在格 */
-export function threatenedPieces(board: XiangqiBoard, side: XiangqiSide): Map<number, number[]> {
+export function threatenedPieces(board: ChessBoard, side: ChessSide): Map<number, number[]> {
   const out = new Map<number, number[]>()
   const enemy = otherSide(side)
   for (let from = 0; from < board.length; from++) {
     const attacker = board[from]
     if (!attacker || pieceSide(attacker) !== enemy) continue
-    const moves: XiangqiMove[] = []
+    const moves: ChessMove[] = []
     genPseudoFrom(board, from, moves)
     for (const move of moves) {
       const target = board[move.to]
@@ -625,16 +625,16 @@ export function threatenedPieces(board: XiangqiBoard, side: XiangqiSide): Map<nu
   return out
 }
 
-export function isMajorPiece(piece: XiangqiPiece): boolean {
+export function isMajorPiece(piece: ChessPiece): boolean {
   return MAJOR_HANG_KINDS.has(pieceKind(piece))
 }
 
-export type XiangqiRepeatVerdict =
-  | { kind: 'longCheck' | 'longChase'; loser: XiangqiSide }
+export type ChessRepeatVerdict =
+  | { kind: 'longCheck' | 'longChase'; loser: ChessSide }
   | { kind: 'repeat' }
 
 /** side 能靠吃子获利的对方棋子；将帅和兵卒去捉、捉未过河兵都不算 */
-function chaseTargets(board: XiangqiBoard, side: XiangqiSide): Set<number> {
+function chaseTargets(board: ChessBoard, side: ChessSide): Set<number> {
   const out = new Set<number>()
   for (let to = 0; to < board.length; to++) {
     const target = board[to]
@@ -643,7 +643,7 @@ function chaseTargets(board: XiangqiBoard, side: XiangqiSide): Set<number> {
     if (from < 0) continue
     const attacker = pieceKind(board[from]!)
     if (attacker === 'k' || attacker === 'p') continue
-    if (pieceKind(target) === 'p' && !crossedRiver(pieceSide(target), xiangqiRowCol(to).row)) continue
+    if (pieceKind(target) === 'p' && !crossedRiver(pieceSide(target), chessRowCol(to).row)) continue
     // 互吃同值子算兑
     if (nextLoss(board, from, to, side) <= 0) continue
     out.add(to)
@@ -651,30 +651,30 @@ function chaseTargets(board: XiangqiBoard, side: XiangqiSide): Set<number> {
   return out
 }
 
-function nextLoss(board: XiangqiBoard, from: number, to: number, side: XiangqiSide): number {
+function nextLoss(board: ChessBoard, from: number, to: number, side: ChessSide): number {
   const next = applyMove(board, { from, to })
   return TRADE_VALUE[pieceKind(board[to]!)] - exchangeGain(next, otherSide(side), to)
 }
 
-function isChase(before: XiangqiBoard, played: XiangqiPlayed, after: XiangqiBoard): boolean {
+function isChase(before: ChessBoard, played: ChessPlayed, after: ChessBoard): boolean {
   const side = pieceSide(played.piece)
   const had = chaseTargets(before, side)
   return [...chaseTargets(after, side)].some((to) => !had.has(to))
 }
 
-function boardKey(board: XiangqiBoard): string {
+function boardKey(board: ChessBoard): string {
   return board.map((p) => p ?? '--').join('')
 }
 
 /** 同一局面第三次出现时判定长将、长捉或重复和棋 */
-export function xiangqiRepeatVerdict(
-  board: XiangqiBoard,
-  history: readonly XiangqiPlayed[],
-): XiangqiRepeatVerdict | null {
+export function chessRepeatVerdict(
+  board: ChessBoard,
+  history: readonly ChessPlayed[],
+): ChessRepeatVerdict | null {
   const quiet = quietMoveCount(history)
   if (quiet < 8) return null
   const key = boardKey(board)
-  const boards: XiangqiBoard[] = [board]
+  const boards: ChessBoard[] = [board]
   let hits = 1
   for (let i = 0; i < quiet; i++) {
     const before = undoPlayed(boards[i]!, history[history.length - 1 - i]!)
@@ -716,9 +716,9 @@ export function xiangqiRepeatVerdict(
 
 /** 这一步走完，局面是否第三次重复 */
 export function repeatsPosition(
-  board: XiangqiBoard,
-  history: readonly XiangqiPlayed[],
-  move: XiangqiMove,
+  board: ChessBoard,
+  history: readonly ChessPlayed[],
+  move: ChessMove,
 ): boolean {
   if (board[move.to]) return false
   const quiet = quietMoveCount(history)
@@ -733,17 +733,17 @@ export function repeatsPosition(
   return false
 }
 
-export type XiangqiFoul = 'longCheck' | 'longChase'
+export type ChessFoul = 'longCheck' | 'longChase'
 
 // 同一局面要逐个检查候选着法，记住最近一次结论
 let verdictCache: {
-  board: XiangqiBoard
-  history: readonly XiangqiPlayed[]
+  board: ChessBoard
+  history: readonly ChessPlayed[]
   length: number
-  verdict: XiangqiRepeatVerdict | null
+  verdict: ChessRepeatVerdict | null
 } | null = null
 
-function cachedVerdict(board: XiangqiBoard, history: readonly XiangqiPlayed[]) {
+function cachedVerdict(board: ChessBoard, history: readonly ChessPlayed[]) {
   if (
     verdictCache &&
     verdictCache.board === board &&
@@ -752,21 +752,21 @@ function cachedVerdict(board: XiangqiBoard, history: readonly XiangqiPlayed[]) {
   ) {
     return verdictCache.verdict
   }
-  const verdict = xiangqiRepeatVerdict(board, history)
+  const verdict = chessRepeatVerdict(board, history)
   verdictCache = { board, history, length: history.length, verdict }
   return verdict
 }
 
-function foulKind(verdict: XiangqiRepeatVerdict | null, side: XiangqiSide): XiangqiFoul | null {
+function foulKind(verdict: ChessRepeatVerdict | null, side: ChessSide): ChessFoul | null {
   return verdict && verdict.kind !== 'repeat' && verdict.loser === side ? verdict.kind : null
 }
 
 /** 这一步因长将、长捉被禁止；无路可变时放行 */
-export function xiangqiFoulMove(
-  board: XiangqiBoard,
-  history: readonly XiangqiPlayed[],
-  move: XiangqiMove,
-): XiangqiFoul | null {
+export function chessFoulMove(
+  board: ChessBoard,
+  history: readonly ChessPlayed[],
+  move: ChessMove,
+): ChessFoul | null {
   const foul = rawFoulMove(board, history, move)
   if (!foul) return null
   const side = pieceSide(board[move.from]!)
@@ -778,10 +778,10 @@ export function xiangqiFoulMove(
 
 /** 这一步是否会构成己方的长将、长捉违例 */
 function rawFoulMove(
-  board: XiangqiBoard,
-  history: readonly XiangqiPlayed[],
-  move: XiangqiMove,
-): XiangqiFoul | null {
+  board: ChessBoard,
+  history: readonly ChessPlayed[],
+  move: ChessMove,
+): ChessFoul | null {
   const piece = board[move.from]
   if (!piece || board[move.to]) return null
   const side = pieceSide(piece)
@@ -791,14 +791,14 @@ function rawFoulMove(
   if (pending) return repeatsOnce(board, history, applyMove(board, move)) ? pending : null
 
   if (!repeatsPosition(board, history, move)) return null
-  const verdict = xiangqiRepeatVerdict(applyMove(board, move), [
+  const verdict = chessRepeatVerdict(applyMove(board, move), [
     ...history,
     { ...move, piece, captured: null },
   ])
   return foulKind(verdict, side)
 }
 
-function repeatsOnce(board: XiangqiBoard, history: readonly XiangqiPlayed[], after: XiangqiBoard): boolean {
+function repeatsOnce(board: ChessBoard, history: readonly ChessPlayed[], after: ChessBoard): boolean {
   const key = boardKey(after)
   const quiet = quietMoveCount(history)
   let prev = board
@@ -811,52 +811,52 @@ function repeatsOnce(board: XiangqiBoard, history: readonly XiangqiPlayed[], aft
 
 /** 当前行棋方的局面：将军 / 将死 / 困毙 */
 export function boardOutcome(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-): XiangqiOutcome {
+  board: ChessBoard,
+  side: ChessSide,
+): ChessOutcome {
   const moves = legalMoves(board, side)
   const check = isInCheck(board, side)
   if (moves.length === 0) return check ? 'mate' : 'stalemate'
   return check ? 'check' : null
 }
 
-function fileLabel(side: XiangqiSide, col: number): string {
+function fileLabel(side: ChessSide, col: number): string {
   // 红方从右往左数一到九；黑方从自己右侧（棋盘左侧）数 1 到 9
   return side === 'red' ? RED_NUM[col]! : BLACK_NUM[col]!
 }
 
-function destFileLabel(side: XiangqiSide, col: number): string {
+function destFileLabel(side: ChessSide, col: number): string {
   return fileLabel(side, col)
 }
 
-function stepLabel(side: XiangqiSide, steps: number): string {
+function stepLabel(side: ChessSide, steps: number): string {
   const n = Math.abs(steps)
   return side === 'red' ? RED_NUM[9 - n]! : String(n)
 }
 
 function sameKindOnFile(
-  board: XiangqiBoard,
-  piece: XiangqiPiece,
+  board: ChessBoard,
+  piece: ChessPiece,
   col: number,
 ): number[] {
   const rows: number[] = []
-  for (let row = 0; row < XIANGQI_ROWS; row++) {
-    if (board[xiangqiIndex(row, col)] === piece) rows.push(row)
+  for (let row = 0; row < CHESS_ROWS; row++) {
+    if (board[chessIndex(row, col)] === piece) rows.push(row)
   }
   return rows
 }
 
 /** JJ 风格记谱，如「炮二平五」「马8进7」 */
 export function formatMove(
-  board: XiangqiBoard,
-  move: XiangqiMove,
+  board: ChessBoard,
+  move: ChessMove,
 ): string {
   const piece = board[move.from]
   if (!piece) return ''
   const side = pieceSide(piece)
   const kind = pieceKind(piece)
-  const from = xiangqiRowCol(move.from)
-  const to = xiangqiRowCol(move.to)
+  const from = chessRowCol(move.from)
+  const to = chessRowCol(move.to)
   const name = PIECE_LABEL[piece]
   const twins = sameKindOnFile(board, piece, from.col)
   let prefix = name + fileLabel(side, from.col)
@@ -884,13 +884,13 @@ export function formatMove(
   return `${prefix}${verb}${stepLabel(side, to.row - from.row)}`
 }
 
-export type XiangqiRecordRow = { round: number; red: string | null; black: string | null }
+export type ChessRecordRow = { round: number; red: string | null; black: string | null }
 
 /** 从当前局面倒推整局棋谱，按回合排成红黑两列 */
-export function xiangqiRecord(
-  board: XiangqiBoard,
-  history: readonly XiangqiPlayed[],
-): XiangqiRecordRow[] {
+export function chessRecord(
+  board: ChessBoard,
+  history: readonly ChessPlayed[],
+): ChessRecordRow[] {
   const notes: string[] = []
   let before = board
   for (let i = history.length - 1; i >= 0; i--) {
@@ -898,7 +898,7 @@ export function xiangqiRecord(
     before = undoPlayed(before, played)
     notes[i] = formatMove(before, played)
   }
-  const rows: XiangqiRecordRow[] = []
+  const rows: ChessRecordRow[] = []
   history.forEach((played, i) => {
     const side = pieceSide(played.piece)
     let row = rows[rows.length - 1]
@@ -914,6 +914,6 @@ export function xiangqiRecord(
 export function sideForPlayer(
   redPlayer: 'her' | 'me',
   who: 'her' | 'me',
-): XiangqiSide {
+): ChessSide {
   return who === redPlayer ? 'red' : 'black'
 }

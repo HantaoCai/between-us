@@ -23,7 +23,7 @@ export const PEER_PLAY_GAMES = [
   'reaction',
   'flip',
   'gomoku',
-  'xiangqi',
+  'chess',
   'fishing',
   'chemistry',
 ] as const
@@ -103,7 +103,7 @@ export type SavedGomoku = {
 }
 
 /** 象棋：回大厅 / 刷新后接着同一盘（含终局） */
-export type SavedXiangqiPiece =
+export type SavedChessPiece =
   | 'rk'
   | 'ra'
   | 'rb'
@@ -119,22 +119,22 @@ export type SavedXiangqiPiece =
   | 'bc'
   | 'bp'
 
-export type SavedXiangqiMove = {
+export type SavedChessMove = {
   from: number
   to: number
-  piece: SavedXiangqiPiece
-  captured: SavedXiangqiPiece | null
+  piece: SavedChessPiece
+  captured: SavedChessPiece | null
 }
 
-export type SavedXiangqi = {
+export type SavedChess = {
   seq: number
-  cells: Array<SavedXiangqiPiece | null>
+  cells: Array<SavedChessPiece | null>
   turn: NoteAbout
   red: NoteAbout
   winner: NoteAbout | null
   endReason: 'mate' | 'stalemate' | 'resign' | 'draw' | 'longCheck' | 'longChase' | 'repeat' | null
   last: { from: number; to: number } | null
-  moves: SavedXiangqiMove[]
+  moves: SavedChessMove[]
   firstRed: NoteAbout
   advice?: boolean
 }
@@ -177,7 +177,7 @@ export type SavedPeerRoom = {
   guess?: SavedGuessRound | null
   poker?: SavedPokerHand | null
   gomoku?: SavedGomoku | null
-  xiangqi?: SavedXiangqi | null
+  chess?: SavedChess | null
   fishing?: SavedFishing | null
 }
 
@@ -335,8 +335,8 @@ export function isSavedGomoku(value: unknown): value is SavedGomoku {
   )
 }
 
-const XIANGQI_CELLS = 90
-const XIANGQI_PIECES = new Set<SavedXiangqiPiece>([
+const CHESS_CELLS = 90
+const CHESS_PIECES = new Set<SavedChessPiece>([
   'rk',
   'ra',
   'rb',
@@ -353,23 +353,23 @@ const XIANGQI_PIECES = new Set<SavedXiangqiPiece>([
   'bp',
 ])
 
-function isXiangqiIndex(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) >= 0 && (value as number) < XIANGQI_CELLS
+function isChessIndex(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 0 && (value as number) < CHESS_CELLS
 }
 
-function isSavedXiangqiPiece(value: unknown): value is SavedXiangqiPiece | null {
-  return value === null || (typeof value === 'string' && XIANGQI_PIECES.has(value as SavedXiangqiPiece))
+function isSavedChessPiece(value: unknown): value is SavedChessPiece | null {
+  return value === null || (typeof value === 'string' && CHESS_PIECES.has(value as SavedChessPiece))
 }
 
-function isSavedXiangqiMove(value: unknown): value is SavedXiangqiMove {
+function isSavedChessMove(value: unknown): value is SavedChessMove {
   if (!value || typeof value !== 'object') return false
-  const m = value as SavedXiangqiMove
-  if (!isXiangqiIndex(m.from) || !isXiangqiIndex(m.to)) return false
-  if (!isSavedXiangqiPiece(m.piece) || m.piece == null) return false
-  return isSavedXiangqiPiece(m.captured)
+  const m = value as SavedChessMove
+  if (!isChessIndex(m.from) || !isChessIndex(m.to)) return false
+  if (!isSavedChessPiece(m.piece) || m.piece == null) return false
+  return isSavedChessPiece(m.captured)
 }
 
-const XIANGQI_END_REASONS = new Set<string>([
+const CHESS_END_REASONS = new Set<string>([
   'mate',
   'stalemate',
   'resign',
@@ -379,22 +379,22 @@ const XIANGQI_END_REASONS = new Set<string>([
   'repeat',
 ])
 
-export function isSavedXiangqi(value: unknown): value is SavedXiangqi {
+export function isSavedChess(value: unknown): value is SavedChess {
   if (!value || typeof value !== 'object') return false
-  const g = value as SavedXiangqi
+  const g = value as SavedChess
   if (!Number.isInteger(g.seq) || g.seq < 1) return false
-  if (!Array.isArray(g.cells) || g.cells.length !== XIANGQI_CELLS) return false
-  if (!g.cells.every(isSavedXiangqiPiece)) return false
+  if (!Array.isArray(g.cells) || g.cells.length !== CHESS_CELLS) return false
+  if (!g.cells.every(isSavedChessPiece)) return false
   if (!isAbout(g.turn) || !isAbout(g.red) || !isAbout(g.firstRed)) return false
   if (g.winner != null && !isAbout(g.winner)) return false
-  if (g.endReason != null && !XIANGQI_END_REASONS.has(g.endReason)) return false
+  if (g.endReason != null && !CHESS_END_REASONS.has(g.endReason)) return false
   if (g.last != null) {
     if (!g.last || typeof g.last !== 'object') return false
-    if (!isXiangqiIndex(g.last.from) || !isXiangqiIndex(g.last.to)) return false
+    if (!isChessIndex(g.last.from) || !isChessIndex(g.last.to)) return false
   }
   if (!Array.isArray(g.moves)) return false
   if (g.advice !== undefined && typeof g.advice !== 'boolean') return false
-  return g.moves.every(isSavedXiangqiMove)
+  return g.moves.every(isSavedChessMove)
 }
 
 function isSavedFishingLast(value: unknown): value is FishingLast | null {
@@ -498,7 +498,7 @@ function storeRoom(next: SavedPeerRoom) {
   delete slim.poker
   delete slim.guess
   delete slim.gomoku
-  delete slim.xiangqi
+  delete slim.chess
   delete slim.fishing
   writeCookie(JSON.stringify(slim))
 }
@@ -518,11 +518,11 @@ export type PeerRoomPayload = {
   poker?: SavedPokerHand | null
   guess?: SavedGuessRound | null
   gomoku?: SavedGomoku | null
-  xiangqi?: SavedXiangqi | null
+  chess?: SavedChess | null
   fishing?: SavedFishing | null
 }
 
-/** 各游戏页组房间元信息；对局内容走 poker/guess/gomoku/xiangqi/fishing */
+/** 各游戏页组房间元信息；对局内容走 poker/guess/gomoku/chess/fishing */
 export function peerRoomMeta(
   opts: PeerRoomMetaInput,
 ): Omit<SavedPeerRoom, 'savedAt'> {
@@ -559,7 +559,7 @@ export function savePeerRoom(
   const poker = keepPayload(room.poker, prev?.poker, sameCode)
   const guess = keepPayload(room.guess, prev?.guess, sameCode)
   const gomoku = keepPayload(room.gomoku, prev?.gomoku, sameCode)
-  const xiangqi = keepPayload(room.xiangqi, prev?.xiangqi, sameCode)
+  const chess = keepPayload(room.chess, prev?.chess, sameCode)
   const fishing = keepPayload(room.fishing, prev?.fishing, sameCode)
   const mode = keepPayload(
     room.mode,
@@ -578,8 +578,8 @@ export function savePeerRoom(
   else delete next.guess
   if (gomoku) next.gomoku = gomoku
   else delete next.gomoku
-  if (xiangqi) next.xiangqi = xiangqi
-  else delete next.xiangqi
+  if (chess) next.chess = chess
+  else delete next.chess
   if (fishing) next.fishing = fishing
   else delete next.fishing
   const allowSpec =

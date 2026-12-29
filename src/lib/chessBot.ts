@@ -4,37 +4,37 @@ import {
   boardFromFlat,
   boardOutcome,
   canMove,
-  initialXiangqiBoard,
+  initialChessBoard,
   quietMoveCount,
-  XIANGQI_QUIET_DRAW,
+  CHESS_QUIET_DRAW,
   sideForPlayer,
-  xiangqiRepeatVerdict,
+  chessRepeatVerdict,
   undoPlayed,
-  type XiangqiBoard,
-  type XiangqiPlayed,
-  type XiangqiSide,
-} from './xiangqi'
-import { pikafishMove, warmPikafish, xiangqiMoveAvoider } from './pikafish'
-import { pickXiangqiMove } from './xiangqiAi'
-import { readXiangqiLevel } from './xiangqiLevel'
+  type ChessBoard,
+  type ChessPlayed,
+  type ChessSide,
+} from './chess'
+import { pikafishMove, warmPikafish, chessMoveAvoider } from './pikafish'
+import { pickChessMove } from './chessAi'
+import { readChessLevel } from './chessLevel'
 import {
-  chooseXiangqiOpening,
-  readXiangqiOpening,
-  xiangqiOpeningForSide,
-  xiangqiOpeningPlan,
-  type XiangqiOpeningChoice,
-} from './xiangqiOpening'
+  chooseChessOpening,
+  readChessOpening,
+  chessOpeningForSide,
+  chessOpeningPlan,
+  type ChessOpeningChoice,
+} from './chessOpening'
 import type { BotDriver, BotReply } from './botRoomSession'
 import { peerLog } from './peerLog'
 
 type BotState = {
   seq: number
-  board: XiangqiBoard
+  board: ChessBoard
   turn: NoteAbout
   red: NoteAbout
   winner: NoteAbout | null
   endReason: (typeof END_REASONS)[number] | null
-  history: XiangqiPlayed[]
+  history: ChessPlayed[]
   last: { from: number; to: number } | null
 }
 
@@ -44,7 +44,7 @@ const END_REASONS = ['mate', 'stalemate', 'resign', 'draw', 'longCheck', 'longCh
 function freshState(red: NoteAbout, seq: number): BotState {
   return {
     seq,
-    board: initialXiangqiBoard(),
+    board: initialChessBoard(),
     turn: red,
     red,
     winner: null,
@@ -62,7 +62,7 @@ function isIndex(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v < 90
 }
 
-export function createXiangqiBotDriver(opts: {
+export function createChessBotDriver(opts: {
   botWho: NoteAbout
   playerWho: NoteAbout
 }): BotDriver {
@@ -73,15 +73,15 @@ export function createXiangqiBotDriver(opts: {
   let destroyed = false
   let moveToken = 0
   let replyFn: BotReply | null = null
-  let opening: (XiangqiOpeningChoice & { seq: number; pref: string }) | null = null
+  let opening: (ChessOpeningChoice & { seq: number; pref: string }) | null = null
 
-  function bookMove(snap: BotState, side: XiangqiSide) {
-    const pref = xiangqiOpeningForSide(readXiangqiOpening(), side === 'red' ? 'black' : 'red')
+  function bookMove(snap: BotState, side: ChessSide) {
+    const pref = chessOpeningForSide(readChessOpening(), side === 'red' ? 'black' : 'red')
     if (!opening || opening.seq !== snap.seq || opening.pref !== pref) {
-      const choice = chooseXiangqiOpening(pref, side, snap.history, opening?.id)
+      const choice = chooseChessOpening(pref, side, snap.history, opening?.id)
       opening = { ...choice, seq: snap.seq, pref }
     }
-    return xiangqiOpeningPlan(snap.board, side, snap.history, opening)
+    return chessOpeningPlan(snap.board, side, snap.history, opening)
   }
 
   function reply(data: unknown) {
@@ -107,12 +107,12 @@ export function createXiangqiBotDriver(opts: {
       state.endReason = outcome
       return true
     }
-    const verdict = xiangqiRepeatVerdict(state.board, state.history)
+    const verdict = chessRepeatVerdict(state.board, state.history)
     if (verdict && (verdict.kind === 'repeat' || verdict.loser === side)) {
       state.endReason = 'repeat'
       return true
     }
-    if (quietMoveCount(state.history) >= XIANGQI_QUIET_DRAW) {
+    if (quietMoveCount(state.history) >= CHESS_QUIET_DRAW) {
       state.endReason = 'draw'
       return true
     }
@@ -145,11 +145,11 @@ export function createXiangqiBotDriver(opts: {
         const plan = bookMove(snap, side)
         const move = await pikafishMove(snap.board, side, snap.history, {
           ...plan,
-          level: readXiangqiLevel('bot'),
+          level: readChessLevel('bot'),
           cancelled: stale,
-        }).catch(() => (stale() ? null : pickXiangqiMove(snap.board, side, {
+        }).catch(() => (stale() ? null : pickChessMove(snap.board, side, {
           ...plan,
-          avoid: xiangqiMoveAvoider(snap.board, snap.history),
+          avoid: chessMoveAvoider(snap.board, snap.history),
         })))
         if (stale()) return
         if (!move) {
@@ -244,7 +244,7 @@ export function createXiangqiBotDriver(opts: {
       const board = boardFromFlat(msg.cells)
       if (!board || !isAbout(msg.turn) || !isAbout(msg.red)) return
       cancelThinking()
-      const history: XiangqiPlayed[] = []
+      const history: ChessPlayed[] = []
       if (Array.isArray(msg.moves)) {
         for (const rawMove of msg.moves) {
           if (!rawMove || typeof rawMove !== 'object') continue
@@ -259,10 +259,10 @@ export function createXiangqiBotDriver(opts: {
           history.push({
             from: m.from,
             to: m.to,
-            piece: m.piece as XiangqiPlayed['piece'],
+            piece: m.piece as ChessPlayed['piece'],
             captured:
               m.captured === null || typeof m.captured === 'string'
-                ? (m.captured as XiangqiPlayed['captured'])
+                ? (m.captured as ChessPlayed['captured'])
                 : null,
           })
         }

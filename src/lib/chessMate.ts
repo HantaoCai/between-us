@@ -5,16 +5,16 @@ import {
   pieceKind,
   pieceSide,
   sideCode,
-  xiangqiIndex,
-  xiangqiRowCol,
-  type XiangqiBoard,
-  type XiangqiKind,
-  type XiangqiSide,
-} from './xiangqi'
+  chessIndex,
+  chessRowCol,
+  type ChessBoard,
+  type ChessKind,
+  type ChessSide,
+} from './chess'
 
-type Attacker = { at: number; kind: XiangqiKind; depth: number; col: number }
+type Attacker = { at: number; kind: ChessKind; depth: number; col: number }
 
-const SINGLE_MATE: Partial<Record<XiangqiKind, string>> = {
+const SINGLE_MATE: Partial<Record<ChessKind, string>> = {
   r: '单车绝杀',
   c: '单炮绝杀',
   n: '单马绝杀',
@@ -22,12 +22,12 @@ const SINGLE_MATE: Partial<Record<XiangqiKind, string>> = {
 }
 
 /** 识别将死局面的杀招名；winnerSide 是将死对方的一方 */
-export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): string {
+export function chessMateName(board: ChessBoard, winnerSide: ChessSide): string {
   const loser = otherSide(winnerSide)
   const king = board.indexOf(`${sideCode(loser)}k`)
   const ownKing = board.indexOf(`${sideCode(winnerSide)}k`)
   if (king < 0) return '绝杀'
-  const k = xiangqiRowCol(king)
+  const k = chessRowCol(king)
   // depth：从被将死一方的底线往外数，底线为 0
   const depthOf = (row: number) => (loser === 'black' ? row : 9 - row)
   const rowOf = (depth: number) => (loser === 'black' ? depth : 9 - depth)
@@ -36,7 +36,7 @@ export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): s
   const attackers: Attacker[] = []
   board.forEach((piece, at) => {
     if (!piece || pieceSide(piece) !== winnerSide) return
-    const { row, col } = xiangqiRowCol(at)
+    const { row, col } = chessRowCol(at)
     attackers.push({ at, kind: pieceKind(piece), depth: depthOf(row), col })
   })
 
@@ -54,7 +54,7 @@ export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): s
   ]) {
     const d = kd + dd
     const c = k.col + dc
-    if (d >= 0 && d <= 2 && c >= 3 && c <= 5) escapes.push(xiangqiIndex(rowOf(d), c))
+    if (d >= 0 && d <= 2 && c >= 3 && c <= 5) escapes.push(chessIndex(rowOf(d), c))
   }
   const isLoserPiece = (at: number) => {
     const piece = board[at]
@@ -77,15 +77,15 @@ export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): s
       a.kind !== 'k' &&
       (defendsChecker(a) || openEscapes.some((to) => covers(a, to))),
   )
-  const helper = (kind: XiangqiKind) => helpers.find((a) => a.kind === kind)
+  const helper = (kind: ChessKind) => helpers.find((a) => a.kind === kind)
 
   let screen = -1
   if (checker.kind === 'c') {
-    const c = xiangqiRowCol(checker.at)
+    const c = chessRowCol(checker.at)
     const dr = Math.sign(k.row - c.row)
     const dc = Math.sign(k.col - c.col)
     for (let r = c.row + dr, col = c.col + dc; r !== k.row || col !== k.col; r += dr, col += dc) {
-      const at = xiangqiIndex(r, col)
+      const at = chessIndex(r, col)
       if (board[at]) screen = at
     }
   }
@@ -124,7 +124,7 @@ export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): s
 
   if (checker.kind === 'r' && ownKing >= 0) {
     const moon = helpers.find(
-      (a) => a.kind === 'c' && a.depth === 0 && a.col === xiangqiRowCol(ownKing).col,
+      (a) => a.kind === 'c' && a.depth === 0 && a.col === chessRowCol(ownKing).col,
     )
     if (moon) return '海底捞月'
   }
@@ -158,7 +158,7 @@ export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): s
     if (faceBlocks) return '对面笑'
   }
 
-  const pair = (x: XiangqiKind, y: XiangqiKind) =>
+  const pair = (x: ChessKind, y: ChessKind) =>
     (checker.kind === x && !!helper(y)) || (checker.kind === y && !!helper(x))
   if (pair('r', 'c')) {
     const cannons = attackers.filter((a) => a.kind === 'c').length
@@ -176,12 +176,12 @@ export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): s
 }
 
 function centerDefenderPinned(
-  board: XiangqiBoard,
-  loser: XiangqiSide,
+  board: ChessBoard,
+  loser: ChessSide,
   rowOf: (depth: number) => number,
 ): boolean {
   for (const depth of [1, 2]) {
-    const piece = board[xiangqiIndex(rowOf(depth), 4)]
+    const piece = board[chessIndex(rowOf(depth), 4)]
     if (piece && pieceSide(piece) === loser) {
       const kind = pieceKind(piece)
       if (kind === 'a' || kind === 'b') return true

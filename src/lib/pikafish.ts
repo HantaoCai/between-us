@@ -7,19 +7,19 @@ import {
   pieceSide,
   repeatsPosition,
   undoPlayed,
-  xiangqiFoulMove,
-  xiangqiRepeatVerdict,
-  type XiangqiBoard,
-  type XiangqiMove,
-  type XiangqiPlayed,
-  type XiangqiSide,
-} from './xiangqi'
-import { xiangqiLevel, type XiangqiLevel, type XiangqiLevelId } from './xiangqiLevel'
+  chessFoulMove,
+  chessRepeatVerdict,
+  type ChessBoard,
+  type ChessMove,
+  type ChessPlayed,
+  type ChessSide,
+} from './chess'
+import { chessLevel, type ChessLevel, type ChessLevelId } from './chessLevel'
 
 type EngineLine = { depth: number; rank: number; move: string; mate: number; cp: number }
 type EngineReply = { id: number; best: string; lines: EngineLine[] }
 
-export type PikafishCandidate = { move: XiangqiMove; cp: number; mate: number }
+export type PikafishCandidate = { move: ChessMove; cp: number; mate: number }
 
 const MATE_CP = 90_000
 const BOOT_TIMEOUT = 45_000
@@ -28,17 +28,17 @@ export function toUciSquare(index: number): string {
   return `${String.fromCharCode(97 + (index % 9))}${9 - Math.floor(index / 9)}`
 }
 
-export function toUciMove(move: XiangqiMove): string {
+export function toUciMove(move: ChessMove): string {
   return toUciSquare(move.from) + toUciSquare(move.to)
 }
 
-export function fromUciMove(text: string): XiangqiMove | null {
+export function fromUciMove(text: string): ChessMove | null {
   if (!/^[a-i][0-9][a-i][0-9]$/.test(text)) return null
   const at = (f: string, r: string) => (9 - Number(r)) * 9 + (f.charCodeAt(0) - 97)
   return { from: at(text[0]!, text[1]!), to: at(text[2]!, text[3]!) }
 }
 
-export function xiangqiFen(board: XiangqiBoard, side: XiangqiSide, quiet = 0): string {
+export function chessFen(board: ChessBoard, side: ChessSide, quiet = 0): string {
   const rows: string[] = []
   for (let r = 0; r < 10; r++) {
     let row = ''
@@ -60,19 +60,19 @@ export function xiangqiFen(board: XiangqiBoard, side: XiangqiSide, quiet = 0): s
 }
 
 /** 带上整局着法，引擎才认得出长将、长捉和重复局面 */
-export function uciPosition(board: XiangqiBoard, side: XiangqiSide, history: readonly XiangqiPlayed[]): string {
-  if (history.length === 0) return `position fen ${xiangqiFen(board, side)}`
+export function uciPosition(board: ChessBoard, side: ChessSide, history: readonly ChessPlayed[]): string {
+  if (history.length === 0) return `position fen ${chessFen(board, side)}`
   let root = board
   for (let i = history.length - 1; i >= 0; i--) root = undoPlayed(root, history[i]!)
-  return `position fen ${xiangqiFen(root, pieceSide(history[0]!.piece))} moves ${history.map(toUciMove).join(' ')}`
+  return `position fen ${chessFen(root, pieceSide(history[0]!.piece))} moves ${history.map(toUciMove).join(' ')}`
 }
 
-export function xiangqiMoveAvoider(board: XiangqiBoard, history: readonly XiangqiPlayed[]) {
-  return (m: XiangqiMove) => {
-    if (xiangqiFoulMove(board, history, m)) return true
+export function chessMoveAvoider(board: ChessBoard, history: readonly ChessPlayed[]) {
+  return (m: ChessMove) => {
+    if (chessFoulMove(board, history, m)) return true
     if (!repeatsPosition(board, history, m)) return false
     const piece = board[m.from]!
-    const verdict = xiangqiRepeatVerdict(applyMove(board, m), [...history, { ...m, piece, captured: null }])
+    const verdict = chessRepeatVerdict(applyMove(board, m), [...history, { ...m, piece, captured: null }])
     // 对方要变着时可以照走，其余重复局面避开
     return !verdict || verdict.kind === 'repeat' || verdict.loser === pieceSide(piece)
   }
@@ -180,10 +180,10 @@ function search(position: string, go: string, multipv: number, limitMs: number):
 /** 低难度从差距不大的候选里随机挑一手 */
 export function chooseCandidate(
   lines: readonly PikafishCandidate[],
-  level: XiangqiLevel,
-  bias?: (move: XiangqiMove) => number,
+  level: ChessLevel,
+  bias?: (move: ChessMove) => number,
   random: () => number = Math.random,
-): XiangqiMove | null {
+): ChessMove | null {
   const top = lines[0]
   if (!top) return null
   if (top.cp > MATE_CP && level.slack === 0) return top.move
@@ -196,7 +196,7 @@ export function chooseCandidate(
   return pool[Math.floor(random() * pool.length)]!.move
 }
 
-function candidates(reply: EngineReply, board: XiangqiBoard, side: XiangqiSide): PikafishCandidate[] {
+function candidates(reply: EngineReply, board: ChessBoard, side: ChessSide): PikafishCandidate[] {
   const out: PikafishCandidate[] = []
   for (const line of reply.lines) {
     const move = fromUciMove(line.move)
@@ -214,36 +214,36 @@ function candidates(reply: EngineReply, board: XiangqiBoard, side: XiangqiSide):
 }
 
 export type PikafishPlan = {
-  level: XiangqiLevelId
-  book?: XiangqiMove | null
+  level: ChessLevelId
+  book?: ChessMove | null
   bookSlack?: number
-  bias?: (move: XiangqiMove) => number
-  fallbackBias?: (move: XiangqiMove) => number
+  bias?: (move: ChessMove) => number
+  fallbackBias?: (move: ChessMove) => number
   cancelled?: () => boolean
 }
 
 /** 按难度让皮卡鱼走一步；引擎不可用时抛错，由调用方兜底 */
 export async function pikafishMove(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  history: readonly XiangqiPlayed[],
+  board: ChessBoard,
+  side: ChessSide,
+  history: readonly ChessPlayed[],
   plan: PikafishPlan,
-): Promise<XiangqiMove | null> {
+): Promise<ChessMove | null> {
   const all = legalMoves(board, side)
-  const avoid = xiangqiMoveAvoider(board, history)
+  const avoid = chessMoveAvoider(board, history)
   const allowed = all.filter((m) => !avoid(m))
   const moves = allowed.length ? allowed : all
   if (moves.length === 0) return null
   if (moves.length === 1) return moves[0]!
 
-  const level = xiangqiLevel(plan.level)
+  const level = chessLevel(plan.level)
   const position = uciPosition(board, side, history)
   const limits = `go depth ${level.depth} movetime ${level.movetime}`
-  const same = (a: XiangqiMove, b: XiangqiMove) => a.from === b.from && a.to === b.to
-  const within = (list: readonly XiangqiMove[]) =>
+  const same = (a: ChessMove, b: ChessMove) => a.from === b.from && a.to === b.to
+  const within = (list: readonly ChessMove[]) =>
     list.length === all.length ? '' : ` searchmoves ${list.map(toUciMove).join(' ')}`
 
-  const look = async (multipv: number, list: readonly XiangqiMove[] = moves) => {
+  const look = async (multipv: number, list: readonly ChessMove[] = moves) => {
     if (plan.cancelled?.()) throw new Error('cancelled')
     const reply = await search(position, limits + within(list), Math.min(multipv, list.length), level.movetime)
     return candidates(reply, board, side)

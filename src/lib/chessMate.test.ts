@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'vitest'
 import {
   boardOutcome,
-  emptyXiangqiBoard,
-  xiangqiIndex,
-  XIANGQI_CELLS,
-  type XiangqiBoard,
-  type XiangqiPiece,
-} from './xiangqi'
-import { xiangqiMateName } from './xiangqiMate'
+  emptyChessBoard,
+  chessIndex,
+  CHESS_CELLS,
+  type ChessBoard,
+  type ChessPiece,
+} from './chess'
+import { chessMateName } from './chessMate'
 
-type Spot = [number, number, XiangqiPiece]
+type Spot = [number, number, ChessPiece]
 
-function setup(pieces: Spot[]): XiangqiBoard {
-  const board = emptyXiangqiBoard()
-  for (const [row, col, piece] of pieces) board[xiangqiIndex(row, col)] = piece
+function setup(pieces: Spot[]): ChessBoard {
+  const board = emptyChessBoard()
+  for (const [row, col, piece] of pieces) board[chessIndex(row, col)] = piece
   return board
 }
 
-function mirror(board: XiangqiBoard): XiangqiBoard {
-  const next = emptyXiangqiBoard()
+function mirror(board: ChessBoard): ChessBoard {
+  const next = emptyChessBoard()
   board.forEach((piece, at) => {
     if (!piece) return
-    next[XIANGQI_CELLS - 1 - at] = `${piece[0] === 'r' ? 'b' : 'r'}${piece[1]}` as XiangqiPiece
+    next[CHESS_CELLS - 1 - at] = `${piece[0] === 'r' ? 'b' : 'r'}${piece[1]}` as ChessPiece
   })
   return next
 }
@@ -35,15 +35,15 @@ const CASES: Array<[string, Spot[]]> = [
   ['卧槽马', [[0, 4, 'bk'], [9, 3, 'rk'], [0, 3, 'ba'], [0, 5, 'ba'], [1, 2, 'rn'], [1, 8, 'rr']]],
 ]
 
-describe('xiangqi mate names', () => {
+describe('chess mate names', () => {
   for (const [name, spots] of CASES) {
     it(`names ${name} for both sides`, () => {
       const board = setup(spots)
       expect(boardOutcome(board, 'black')).toBe('mate')
-      expect(xiangqiMateName(board, 'red')).toBe(name)
+      expect(chessMateName(board, 'red')).toBe(name)
       const flipped = mirror(board)
       expect(boardOutcome(flipped, 'red')).toBe('mate')
-      expect(xiangqiMateName(flipped, 'black')).toBe(name)
+      expect(chessMateName(flipped, 'black')).toBe(name)
     })
   }
 })

@@ -23,7 +23,7 @@ function load(name) {
 }
 
 function loadNet() {
-  return load('xiangqi-net.data').then(function (buf) {
+  return load('chess-net.data').then(function (buf) {
     var bytes = new Uint8Array(buf)
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes
     var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))

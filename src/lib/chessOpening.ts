@@ -1,27 +1,27 @@
 import {
   canMove,
   formatMove,
-  initialXiangqiBoard,
+  initialChessBoard,
   pieceKind,
   legalMoves,
   moveTradeLoss,
   pieceSide,
-  type XiangqiBoard,
-  type XiangqiKind,
-  type XiangqiMove,
-  type XiangqiPlayed,
-  type XiangqiSide,
-} from './xiangqi'
+  type ChessBoard,
+  type ChessKind,
+  type ChessMove,
+  type ChessPlayed,
+  type ChessSide,
+} from './chess'
 import {
-  XIANGQI_TRICK_LINES,
-  xiangqiTrickActive,
-  xiangqiTrickBias,
-  xiangqiTrickFollow,
-  xiangqiTrickMove,
-} from './xiangqiTricks'
+  CHESS_TRICK_LINES,
+  chessTrickActive,
+  chessTrickBias,
+  chessTrickFollow,
+  chessTrickMove,
+} from './chessTricks'
 
 /** 红方视角的 [起点行, 起点列, 终点行, 终点列, 棋子] */
-type PlanMove = [number, number, number, number, XiangqiKind]
+type PlanMove = [number, number, number, number, ChessKind]
 
 type Opening = {
   id: string
@@ -32,7 +32,7 @@ type Opening = {
   trick?: boolean
 }
 
-export const XIANGQI_OPENINGS: readonly Opening[] = [
+export const CHESS_OPENINGS: readonly Opening[] = [
   {
     id: 'central',
     name: '当头炮',
@@ -172,32 +172,32 @@ export const XIANGQI_OPENINGS: readonly Opening[] = [
   },
 ]
 
-export function isXiangqiTrick(id: string): boolean {
-  return !!XIANGQI_OPENINGS.find((o) => o.id === id)?.trick
+export function isChessTrick(id: string): boolean {
+  return !!CHESS_OPENINGS.find((o) => o.id === id)?.trick
 }
 
-export type XiangqiOpeningId = string
+export type ChessOpeningId = string
 
 /** 玩家要执哪一方，电脑才能按原谱走出这套飞刀 */
-export function xiangqiTrickPlayerSide(id: string): XiangqiSide | null {
-  const owner = isXiangqiTrick(id) ? XIANGQI_TRICK_LINES[id]?.[0]?.owner : undefined
+export function chessTrickPlayerSide(id: string): ChessSide | null {
+  const owner = isChessTrick(id) ? CHESS_TRICK_LINES[id]?.[0]?.owner : undefined
   if (!owner) return null
   return owner === 'red' ? 'black' : 'red'
 }
 
 /** 先后手对不上的飞刀退回随机 */
-export function xiangqiOpeningForSide(id: XiangqiOpeningId, playerSide: XiangqiSide): XiangqiOpeningId {
-  const need = xiangqiTrickPlayerSide(id)
+export function chessOpeningForSide(id: ChessOpeningId, playerSide: ChessSide): ChessOpeningId {
+  const need = chessTrickPlayerSide(id)
   return need && need !== playerSide ? 'random' : id
 }
 
-export type XiangqiOpeningChoice = { id: string; mirror: boolean }
+export type ChessOpeningChoice = { id: string; mirror: boolean }
 
-const STORAGE_KEY = 'between-us:xiangqi-opening'
-const SIDE_KEY = 'between-us:xiangqi-side'
+const STORAGE_KEY = 'between-us:chess-opening'
+const SIDE_KEY = 'between-us:chess-side'
 
 /** 人机对局玩家选的先后手：red 先手，black 后手 */
-export function readXiangqiSoloSide(): XiangqiSide {
+export function readChessSoloSide(): ChessSide {
   try {
     return localStorage.getItem(SIDE_KEY) === 'black' ? 'black' : 'red'
   } catch {
@@ -205,7 +205,7 @@ export function readXiangqiSoloSide(): XiangqiSide {
   }
 }
 
-export function saveXiangqiSoloSide(side: XiangqiSide) {
+export function saveChessSoloSide(side: ChessSide) {
   try {
     localStorage.setItem(SIDE_KEY, side)
   } catch {
@@ -214,12 +214,12 @@ export function saveXiangqiSoloSide(side: XiangqiSide) {
 }
 
 /** 某一方走这套开局的第一手记法 */
-export function xiangqiOpeningFirst(id: string, side: XiangqiSide): string {
-  const opening = XIANGQI_OPENINGS.find((o) => o.id === id)
+export function chessOpeningFirst(id: string, side: ChessSide): string {
+  const opening = CHESS_OPENINGS.find((o) => o.id === id)
   if (!opening) return ''
   if (side === 'red') return opening.first
   const [r1, c1, r2, c2] = opening.plan[0]!
-  return formatMove(initialXiangqiBoard(), {
+  return formatMove(initialChessBoard(), {
     from: place(r1, c1, side, false),
     to: place(r2, c2, side, false),
   })
@@ -246,20 +246,20 @@ const TRICK_DECLINED: Record<string, PlanMove[]> = {
   ],
 }
 
-function isXiangqiOpeningId(id: unknown): id is string {
-  return id === 'random' || XIANGQI_OPENINGS.some((o) => o.id === id)
+function isChessOpeningId(id: unknown): id is string {
+  return id === 'random' || CHESS_OPENINGS.some((o) => o.id === id)
 }
 
-export function readXiangqiOpening(): XiangqiOpeningId {
+export function readChessOpening(): ChessOpeningId {
   try {
     const id = localStorage.getItem(STORAGE_KEY)
-    return isXiangqiOpeningId(id) ? id : 'random'
+    return isChessOpeningId(id) ? id : 'random'
   } catch {
     return 'random'
   }
 }
 
-export function saveXiangqiOpening(id: XiangqiOpeningId) {
+export function saveChessOpening(id: ChessOpeningId) {
   try {
     localStorage.setItem(STORAGE_KEY, id)
   } catch {
@@ -267,19 +267,19 @@ export function saveXiangqiOpening(id: XiangqiOpeningId) {
   }
 }
 
-export function xiangqiOpeningName(id: XiangqiOpeningId): string {
-  return XIANGQI_OPENINGS.find((o) => o.id === id)?.name ?? '随机'
+export function chessOpeningName(id: ChessOpeningId): string {
+  return CHESS_OPENINGS.find((o) => o.id === id)?.name ?? '随机'
 }
 
 /** 指定了开局就照走；随机时每局挑一套并可左右翻转 */
-export function chooseXiangqiOpening(
-  pref: XiangqiOpeningId,
-  side: XiangqiSide,
-  history: readonly XiangqiPlayed[] = [],
+export function chooseChessOpening(
+  pref: ChessOpeningId,
+  side: ChessSide,
+  history: readonly ChessPlayed[] = [],
   previous?: string,
   random: () => number = Math.random,
-): XiangqiOpeningChoice {
-  const chosen = XIANGQI_OPENINGS.find((o) => o.id === pref)
+): ChessOpeningChoice {
+  const chosen = CHESS_OPENINGS.find((o) => o.id === pref)
   if (chosen) {
     const mine = history.find((m) => pieceSide(m.piece) === side)
     if (mine && chosen.trick) {
@@ -300,7 +300,7 @@ export function chooseXiangqiOpening(
     }
     return { id: pref, mirror: false }
   }
-  const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
+  const classic = CHESS_OPENINGS.filter((o) => !o.trick)
   const first = history.find((m) => pieceSide(m.piece) === side)
   if (first) {
     for (const o of classic) {
@@ -317,7 +317,7 @@ export function chooseXiangqiOpening(
   return { id: pick.id, mirror: random() < 0.5 }
 }
 
-function place(row: number, col: number, side: XiangqiSide, mirror: boolean): number {
+function place(row: number, col: number, side: ChessSide, mirror: boolean): number {
   const r = side === 'red' ? row : 9 - row
   let c = side === 'red' ? col : 8 - col
   if (mirror) c = 8 - c
@@ -325,20 +325,20 @@ function place(row: number, col: number, side: XiangqiSide, mirror: boolean): nu
 }
 
 /** 按开局计划挑下一步；离开计划或计划走完时返回 null */
-export function xiangqiBookMove(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  history: readonly XiangqiPlayed[],
-  choice: XiangqiOpeningChoice,
-): XiangqiMove | null {
-  const opening = XIANGQI_OPENINGS.find((o) => o.id === choice.id)
+export function chessBookMove(
+  board: ChessBoard,
+  side: ChessSide,
+  history: readonly ChessPlayed[],
+  choice: ChessOpeningChoice,
+): ChessMove | null {
+  const opening = CHESS_OPENINGS.find((o) => o.id === choice.id)
   if (!opening) return null
   const mine = history.filter((m) => pieceSide(m.piece) === side)
   if (opening.trick && mine.length > 0) {
-    const trick = xiangqiTrickMove(board, side, opening.id)
+    const trick = chessTrickMove(board, side, opening.id)
     if (trick) return trick
-    if (xiangqiTrickActive(board, side, history, opening.id)) {
-      const follow = xiangqiTrickFollow(board, side, opening.id, history)
+    if (chessTrickActive(board, side, history, opening.id)) {
+      const follow = chessTrickFollow(board, side, opening.id, history)
       if (follow) return follow
     }
   }
@@ -354,7 +354,7 @@ export function xiangqiBookMove(
     to: place(r2, c2, side, choice.mirror),
   }))
   // 已经不按这套开局走，就交给搜索
-  const planned = (m: XiangqiPlayed) =>
+  const planned = (m: ChessPlayed) =>
     moves.some((p) => p.from === m.from && p.to === m.to) || (!!opening.trick && !!m.captured)
   if (!mine.every(planned)) return null
 
@@ -390,31 +390,31 @@ export function xiangqiBookMove(
 }
 
 /** 电脑这一手要用的开局库与飞刀思路 */
-export function xiangqiOpeningPlan(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  history: readonly XiangqiPlayed[],
-  choice: XiangqiOpeningChoice,
+export function chessOpeningPlan(
+  board: ChessBoard,
+  side: ChessSide,
+  history: readonly ChessPlayed[],
+  choice: ChessOpeningChoice,
 ): {
-  book: XiangqiMove | null
+  book: ChessMove | null
   bookSlack?: number
-  bias?: (move: XiangqiMove) => number
-  fallbackBias?: (move: XiangqiMove) => number
+  bias?: (move: ChessMove) => number
+  fallbackBias?: (move: ChessMove) => number
 } {
-  const opening = XIANGQI_OPENINGS.find((o) => o.id === choice.id)
-  const book = xiangqiBookMove(board, side, history, choice)
+  const opening = CHESS_OPENINGS.find((o) => o.id === choice.id)
+  const book = chessBookMove(board, side, history, choice)
   if (!opening?.trick) return { book }
   if (book) {
     // 原谱上的着法放手去走，仿照原谱或兜底的着法收紧一些
-    if (xiangqiTrickMove(board, side, opening.id)) return { book, bookSlack: 1200 }
-    const active = xiangqiTrickActive(board, side, history, opening.id)
-    return { book, bookSlack: 500, fallbackBias: active ? xiangqiTrickBias(board, side, opening.id) : undefined }
+    if (chessTrickMove(board, side, opening.id)) return { book, bookSlack: 1200 }
+    const active = chessTrickActive(board, side, history, opening.id)
+    return { book, bookSlack: 500, fallbackBias: active ? chessTrickBias(board, side, opening.id) : undefined }
   }
   const first = history.find((m) => pieceSide(m.piece) === side)
   const [r1, c1, r2, c2] = opening.plan[0]!
   const started =
     !!first &&
     [false, true].some((mirror) => place(r1, c1, side, mirror) === first.from && place(r2, c2, side, mirror) === first.to)
-  if (!started || !xiangqiTrickActive(board, side, history, opening.id)) return { book }
-  return { book, bias: xiangqiTrickBias(board, side, opening.id) }
+  if (!started || !chessTrickActive(board, side, history, opening.id)) return { book }
+  return { book, bias: chessTrickBias(board, side, opening.id) }
 }
