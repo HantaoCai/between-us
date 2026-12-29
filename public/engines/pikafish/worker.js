@@ -69,7 +69,7 @@ function boot() {
   importScripts(base + '.js')
   return Promise.all([load(base + '.wasm'), loadNet()]).then(function (parts) {
     return KuihuaFish({ noInitialRun: true, wasmBinary: parts[0] }).then(function (mod) {
-      mod.FS.writeFile('/xiangqi-c07e94a5c7cb.nnue', parts[1])
+      mod.FS.writeFile('/chinese-c07e94a5c7cb.nnue', parts[1])
       engine = mod
       mod.addMessageListener(onLine)
       mod._main(0, 0)

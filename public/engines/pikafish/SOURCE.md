@@ -1,6 +1,6 @@
 # 葵花鱼（KuihuaFish）引擎源码说明（GPL-3.0）
 
-**葵花鱼（KuihuaFish）是皮卡鱼（[Pikafish](https://github.com/official-pikafish/Pikafish)）的修改版，用 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) 的中国象棋神经网络做评估。** 搜索沿用皮卡鱼，评估部分按 Fairy-Stockfish 的网络格式重写。网页用的 `kuihuafish.js` / `kuihuafish.wasm`（以及不带 SIMD 的 `kuihuafish-nosimd.js` / `kuihuafish-nosimd.wasm`）是它编译成的单线程 WebAssembly，按 GNU GPL v3 发布（许可证全文：[COPYING.md](COPYING.md)）。按 GPL-3.0 第 5a 条，引擎的 UCI 名称写明了修改：`id name KuihuaFish dev-日期 (modified Pikafish-2026-09-06, Fairy-Stockfish xiangqi NNUE)`，`id author the Pikafish developers (see AUTHORS file), modified 2026-12-10`。
+**葵花鱼（KuihuaFish）是皮卡鱼（[Pikafish](https://github.com/official-pikafish/Pikafish)）的修改版，用 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) 的中国象棋神经网络做评估。** 搜索沿用皮卡鱼，评估部分按 Fairy-Stockfish 的网络格式重写。网页用的 `kuihuafish.js` / `kuihuafish.wasm`（以及不带 SIMD 的 `kuihuafish-nosimd.js` / `kuihuafish-nosimd.wasm`）是它编译成的单线程 WebAssembly，按 GNU GPL v3 发布（许可证全文：[COPYING.md](COPYING.md)）。按 GPL-3.0 第 5a 条，引擎的 UCI 名称写明了修改：`id name KuihuaFish dev-日期 (modified Pikafish-2026-09-06, Fairy-Stockfish chinese NNUE)`，`id author the Pikafish developers (see AUTHORS file), modified 2026-12-10`。
 
 ## 对应源码
 
@@ -20,7 +20,7 @@
   7. 引擎名称改为 KuihuaFish（见上），WebAssembly 文件名为 `kuihuafish*`，模块工厂函数名 `KuihuaFish`（网页里由 `kh-worker.js` 调用）。
   8. 一将一捉（2026-12-10，`src/position.cpp` 的 `detect_chases`）：皮卡鱼原来在循环里只要出现将军又不是每步都将，就直接判和；现在按中国象棋协会的规则把一将一捉算作长打：一方的着法要么将军、要么新捉同一个子（走完以后攻击、走之前没攻击），这一方判负；应将的一方从不因“捉”判负，双方都有将军时判和。长将、长捉的判法不变。和网页的判棋规则（`src/core/repetition.ts`）一致。
 - 一致性检查：5000 个局面（随机走子、含悔棋和吃子，覆盖全部 8 个层栈），网络原始输出（PSQT 项和层栈输出）与原生 Fairy-Stockfish 完全相同；WebAssembly 的 SIMD 版和不带 SIMD 的版本输出与原生逐字节相同；`bench` 的节点数原生和 WebAssembly 相同（默认 NNUEScale 79 时 2447362；2026-12-10 改一将一捉以前是 2058612）；`go perft 5` = 133312995。
-- 神经网络：`xiangqi-c07e94a5c7cb.nnue`，sha256 `c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d52e11`，皮卡鱼开发组训练、按 CC0 发布，详见 [NNUE-LICENSE.md](NNUE-LICENSE.md)。网页上用的 `xiangqi-net.data` 就是这个文件 gzip 压缩后的结果，由网页解压后写入引擎的虚拟文件系统（文件名 `xiangqi-c07e94a5c7cb.nnue`，即默认网络名，不用再设 `EvalFile`）。
+- 神经网络：`chinese-c07e94a5c7cb.nnue`，sha256 `c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d52e11`，皮卡鱼开发组训练、按 CC0 发布，详见 [NNUE-LICENSE.md](NNUE-LICENSE.md)。网页上用的 `chinese-net.data` 就是这个文件 gzip 压缩后的结果，由网页解压后写入引擎的虚拟文件系统（文件名 `chinese-c07e94a5c7cb.nnue`，即默认网络名，不用再设 `EvalFile`）。
 - 坐标：网页其余部分把行号记作 1–10，皮卡鱼记作 0–9，由 `kh-worker.js` 在两边换算。
 
 ## 编译方法
@@ -54,21 +54,21 @@ index 00000000..e9381683
 @@ -0,0 +1,17 @@
 +# 关于页的署名（草稿，未改网页）
 +
-+假设引擎文件放在 `engine-kuihuafish/`（`kuihuafish.js`、`kuihuafish.wasm`、`kuihuafish-nosimd.js`、`kuihuafish-nosimd.wasm`、`COPYING.md`、`SOURCE.md`、`NNUE-LICENSE.md`），网络沿用现有的 `engine/xiangqi-net.data`。
++假设引擎文件放在 `engine-kuihuafish/`（`kuihuafish.js`、`kuihuafish.wasm`、`kuihuafish-nosimd.js`、`kuihuafish-nosimd.wasm`、`COPYING.md`、`SOURCE.md`、`NNUE-LICENSE.md`），网络沿用现有的 `engine/chinese-net.data`。
 +
 +**引擎一行：**
 +
 +> **葵花鱼（KuihuaFish）**（GPL-3.0）：皮卡鱼（<a href="https://github.com/official-pikafish/Pikafish" target="_blank">Pikafish</a>）2026-09-06 版的修改版，用 <a href="https://github.com/fairy-stockfish/Fairy-Stockfish" target="_blank">Fairy-Stockfish</a> 的中国象棋神经网络做评估，本站编译成单线程 WebAssembly。搜索来自皮卡鱼（the Pikafish developers），评估的实现参照 Fairy-Stockfish（Fabian Fichter 等）。许可证全文见 <a href="./engine-kuihuafish/COPYING.md" target="_blank">engine-kuihuafish/COPYING.md</a>，对应源码与修改说明见 <a href="./engine-kuihuafish/SOURCE.md" target="_blank">engine-kuihuafish/SOURCE.md</a>。
 +
-+**网络一行（也替换现有那一行“中国象棋 NNUE 网络 xiangqi-c07e94a5c7cb（Fairy-Stockfish-NNUE 发行版，GPL-3.0）”）：**
++**网络一行（也替换现有那一行“中国象棋 NNUE 网络 chinese-c07e94a5c7cb（Fairy-Stockfish-NNUE 发行版，GPL-3.0）”）：**
 +
-+> **中国象棋 NNUE 网络** xiangqi-c07e94a5c7cb（皮卡鱼开发组训练，CC0 公有领域，经 <a href="https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE" target="_blank">Fairy-Stockfish-NNUE</a> 发布）：Fairy-Stockfish 和葵花鱼共用。许可依据见 <a href="./engine-kuihuafish/NNUE-LICENSE.md" target="_blank">engine-kuihuafish/NNUE-LICENSE.md</a>。
++> **中国象棋 NNUE 网络** chinese-c07e94a5c7cb（皮卡鱼开发组训练，CC0 公有领域，经 <a href="https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE" target="_blank">Fairy-Stockfish-NNUE</a> 发布）：Fairy-Stockfish 和葵花鱼共用。许可依据见 <a href="./engine-kuihuafish/NNUE-LICENSE.md" target="_blank">engine-kuihuafish/NNUE-LICENSE.md</a>。
 +
 +**页面开头那段（“所有计算都在你的设备上完成：……”）里对应的说法：**
 +
 +> “小葵花引擎”两档电脑和分析棋盘用葵花鱼（皮卡鱼的修改版，配合同一个中国象棋神经网络，不再另外下载约 22 MB 的皮卡鱼网络）。
 +
-+注：如果改用葵花鱼，现有 `engine-pf/`（皮卡鱼 2024-08-31 与它自带的、非商用的 pikafish.nnue）就不再需要，关于页里 “Pikafish 神经网络（同版本发行的 pikafish.nnue）……未经许可不得商用” 那一行也可以删掉。worker 可以照 `engine-pf/pf-worker.js` 写：文件名换成 `kuihuafish*`，工厂函数 `PFEngine` 换成 `KuihuaFish`，网络写成 `/xiangqi-c07e94a5c7cb.nnue`（默认网络名，不用设 `EvalFile`），坐标换算不变。
++注：如果改用葵花鱼，现有 `engine-pf/`（皮卡鱼 2024-08-31 与它自带的、非商用的 pikafish.nnue）就不再需要，关于页里 “Pikafish 神经网络（同版本发行的 pikafish.nnue）……未经许可不得商用” 那一行也可以删掉。worker 可以照 `engine-pf/pf-worker.js` 写：文件名换成 `kuihuafish*`，工厂函数 `PFEngine` 换成 `KuihuaFish`，网络写成 `/chinese-c07e94a5c7cb.nnue`（默认网络名，不用设 `EvalFile`），坐标换算不变。
 diff --git a/hybrid/NNUE-LICENSE.md b/hybrid/NNUE-LICENSE.md
 new file mode 100644
 index 00000000..53750f3a
@@ -77,20 +77,20 @@ index 00000000..53750f3a
 @@ -0,0 +1,16 @@
 +# 神经网络许可说明（CC0 1.0）
 +
-+葵花鱼（KuihuaFish，皮卡鱼的修改版，用 Fairy-Stockfish 的中国象棋神经网络做评估）使用的神经网络 `xiangqi-c07e94a5c7cb.nnue`（本站文件名 `xiangqi-net.data`，为同一文件的 gzip 压缩；Fairy-Stockfish 引擎用的也是它）：
++葵花鱼（KuihuaFish，皮卡鱼的修改版，用 Fairy-Stockfish 的中国象棋神经网络做评估）使用的神经网络 `chinese-c07e94a5c7cb.nnue`（本站文件名 `chinese-net.data`，为同一文件的 gzip 压缩；Fairy-Stockfish 引擎用的也是它）：
 +
-+- 来源：Fairy-Stockfish-NNUE 发行版，标签 `xiangqi-c07e94a5c7cb`
-+  https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE/releases/tag/xiangqi-c07e94a5c7cb
++- 来源：Fairy-Stockfish-NNUE 发行版，标签 `chinese-c07e94a5c7cb`
++  https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE/releases/tag/chinese-c07e94a5c7cb
 +- sha256（未压缩）：`c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d52e11`
-+- 作者：皮卡鱼开发组（the Pikafish developers）。Fairy-Stockfish 的网络列表 https://fairy-stockfish.github.io/nnue/ 上，xiangqi 一行写的是 “xiangqi-c07e94a5c7cb.nnue | +914 | 2025/10/31 | the Pikafish developers”。
++- 作者：皮卡鱼开发组（the Pikafish developers）。Fairy-Stockfish 的网络列表 https://fairy-stockfish.github.io/nnue/ 上，chinese 一行写的是 “chinese-c07e94a5c7cb.nnue | +914 | 2025/10/31 | the Pikafish developers”。
 +- 许可：CC0 1.0（公有领域贡献）。依据是皮卡鱼官方网络仓库的说明（https://github.com/official-pikafish/Networks ，README.md，2025-11-01 提交 `a238f8d`）原文：
 +
-+  > However, the weights we train for the xiangqi variant of the Fairy-Stockfish are licensed under CC0 license. Even though they are derived from the Pikafish training data and follow the same training procedure, they are not constrained by this license.
++  > However, the weights we train for the chinese variant of the Fairy-Stockfish are licensed under CC0 license. Even though they are derived from the Pikafish training data and follow the same training procedure, they are not constrained by this license.
 +
 +  （其中 “this license” 指同一页上皮卡鱼自带网络 pikafish.nnue 的非商用许可。）CC0 全文：https://creativecommons.org/publicdomain/zero/1.0/legalcode （皮卡鱼的说明链接到 https://github.com/official-stockfish/networks/blob/master/LICENSE ，即 CC0 1.0 全文）。
 +
 +- 注意：Fairy-Stockfish 网站自己的 CC0 声明（“All networks with a date in 2026 or later are published under CC0 license.”）只覆盖 2026 年及以后的网络，这个网络的日期是 2025/10/31，所以 CC0 的依据是上面皮卡鱼开发组的声明，而不是 Fairy-Stockfish 网站那一句。Fairy-Stockfish-NNUE 仓库本身的 Copying.txt 是 GPL-3.0（针对仓库里的代码与发行包）。
-+- 训练数据：皮卡鱼说明其网络用 Pika Xiangqi Zero 项目提供的数据训练，该数据以 ODbL 发布（https://www.kaggle.com/datasets/pikacat/px0data ）。
++- 训练数据：皮卡鱼说明其网络用 Pika Chinese Zero 项目提供的数据训练，该数据以 ODbL 发布（https://www.kaggle.com/datasets/pikacat/px0data ）。
 diff --git a/hybrid/SOURCE.head.md b/hybrid/SOURCE.head.md
 new file mode 100644
 index 00000000..fb363a62
@@ -99,7 +99,7 @@ index 00000000..fb363a62
 @@ -0,0 +1,41 @@
 +# 葵花鱼（KuihuaFish）引擎源码说明（GPL-3.0）
 +
-+**葵花鱼（KuihuaFish）是皮卡鱼（[Pikafish](https://github.com/official-pikafish/Pikafish)）的修改版，用 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) 的中国象棋神经网络做评估。** 搜索沿用皮卡鱼，评估部分按 Fairy-Stockfish 的网络格式重写。网页用的 `kuihuafish.js` / `kuihuafish.wasm`（以及不带 SIMD 的 `kuihuafish-nosimd.js` / `kuihuafish-nosimd.wasm`）是它编译成的单线程 WebAssembly，按 GNU GPL v3 发布（许可证全文：[COPYING.md](COPYING.md)）。按 GPL-3.0 第 5a 条，引擎的 UCI 名称写明了修改：`id name KuihuaFish dev-日期 (modified Pikafish-2026-09-06, Fairy-Stockfish xiangqi NNUE)`，`id author the Pikafish developers (see AUTHORS file), modified 2026-11-27`。
++**葵花鱼（KuihuaFish）是皮卡鱼（[Pikafish](https://github.com/official-pikafish/Pikafish)）的修改版，用 [Fairy-Stockfish](https://github.com/fairy-stockfish/Fairy-Stockfish) 的中国象棋神经网络做评估。** 搜索沿用皮卡鱼，评估部分按 Fairy-Stockfish 的网络格式重写。网页用的 `kuihuafish.js` / `kuihuafish.wasm`（以及不带 SIMD 的 `kuihuafish-nosimd.js` / `kuihuafish-nosimd.wasm`）是它编译成的单线程 WebAssembly，按 GNU GPL v3 发布（许可证全文：[COPYING.md](COPYING.md)）。按 GPL-3.0 第 5a 条，引擎的 UCI 名称写明了修改：`id name KuihuaFish dev-日期 (modified Pikafish-2026-09-06, Fairy-Stockfish chinese NNUE)`，`id author the Pikafish developers (see AUTHORS file), modified 2026-11-27`。
 +
 +## 对应源码
 +
@@ -118,7 +118,7 @@ index 00000000..fb363a62
 +  6. 调试命令 `nnparity <种子> <个数> <文件>`：随机走子（含悔棋）并写出网络的原始输出，用来和 Fairy-Stockfish 逐位对照；
 +  7. 引擎名称改为 KuihuaFish（见上），WebAssembly 文件名为 `kuihuafish*`，模块工厂函数名 `KuihuaFish`（用法与 engine-pf 的 `PFEngine` 相同）。
 +- 一致性检查：5000 个局面（随机走子、含悔棋和吃子，覆盖全部 8 个层栈），网络原始输出（PSQT 项和层栈输出）与原生 Fairy-Stockfish 完全相同；WebAssembly 的 SIMD 版和不带 SIMD 的版本输出与原生逐字节相同；`bench` 的节点数原生和 WebAssembly 相同（默认 NNUEScale 79 时 2058612）；`go perft 5` = 133312995。
-+- 神经网络：`xiangqi-c07e94a5c7cb.nnue`，sha256 `c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d52e11`，皮卡鱼开发组训练、按 CC0 发布，详见 [NNUE-LICENSE.md](NNUE-LICENSE.md)。网页上用的 `xiangqi-net.data` 就是这个文件 gzip 压缩后的结果，由网页解压后写入引擎的虚拟文件系统（文件名 `xiangqi-c07e94a5c7cb.nnue`，即默认网络名，不用再设 `EvalFile`）。
++- 神经网络：`chinese-c07e94a5c7cb.nnue`，sha256 `c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d52e11`，皮卡鱼开发组训练、按 CC0 发布，详见 [NNUE-LICENSE.md](NNUE-LICENSE.md)。网页上用的 `chinese-net.data` 就是这个文件 gzip 压缩后的结果，由网页解压后写入引擎的虚拟文件系统（文件名 `chinese-c07e94a5c7cb.nnue`，即默认网络名，不用再设 `EvalFile`）。
 +- 坐标：网页其余部分把行号记作 1–10，皮卡鱼记作 0–9，由 worker 在两边换算（同 engine-pf）。
 +
 +## 编译方法
@@ -206,13 +206,13 @@ index 8f17c907..e6dea92b 100644
 -}
 -
 -$call fetch_network
-+# This build uses the Fairy-Stockfish xiangqi network (CC0), which is not
++# This build uses the Fairy-Stockfish chinese network (CC0), which is not
 +# downloaded automatically. Get it from
-+#   https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE (xiangqi-c07e94a5c7cb.nnue)
++#   https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE (chinese-c07e94a5c7cb.nnue)
 +# sha256 c07e94a5c7cbeae443ed79a8fa412875d833a7f8e04333815e39729c59d52e11
 +# and place it next to the binary or point the UCI option EvalFile to it.
 +
-+_filename="xiangqi-c07e94a5c7cb.nnue"
++_filename="chinese-c07e94a5c7cb.nnue"
 +if [ -f "$_filename" ]; then
 +  echo "Exists $_filename"
 +else
@@ -225,7 +225,7 @@ index 00000000..933b3252
 +++ b/src/build-wasm.sh
 @@ -0,0 +1,51 @@
 +#!/bin/bash
-+# KuihuaFish (葵花鱼: Pikafish search + Fairy-Stockfish xiangqi network) -> single-threaded WebAssembly
++# KuihuaFish (葵花鱼: Pikafish search + Fairy-Stockfish chinese network) -> single-threaded WebAssembly
 +#   ./build-wasm.sh simd    -> ../out/kuihuafish.js / kuihuafish.wasm (WebAssembly SIMD)
 +#   ./build-wasm.sh nosimd  -> ../out/kuihuafish-nosimd.js / kuihuafish-nosimd.wasm
 +#                              (MVP WebAssembly, legacy glue JS for old browsers)
@@ -234,7 +234,7 @@ index 00000000..933b3252
 +set -e
 +VARIANT=${1:-simd}
 +EMSDK_ENV=${EMSDK_ENV:-/home/user/build/emsdk/emsdk_env.sh}
-+LEGACY_WASM=${LEGACY_WASM:-/home/user/yijian-xiangqi-prototype/xiangqi-web/engine-src/legacy-wasm.sh}
++LEGACY_WASM=${LEGACY_WASM:-/home/user/yijian-chinese-prototype/chinese-web/engine-src/legacy-wasm.sh}
 +OUTDIR=${OUTDIR:-../out}
 +source "$EMSDK_ENV" >/dev/null 2>&1
 +cd "$(dirname "$0")"
@@ -532,9 +532,9 @@ index 99de6408..f061f6ec 100644
 -// name of the macro or the location where this macro is defined, as it is used
 -// in the Makefile/Fishtest.
 -#define EvalFileDefaultName "pikafish.nnue"
-+// Default network: the Fairy-Stockfish xiangqi network (CC0, trained by the
++// Default network: the Fairy-Stockfish chinese network (CC0, trained by the
 +// Pikafish developers), https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE
-+#define EvalFileDefaultName "xiangqi-c07e94a5c7cb.nnue"
++#define EvalFileDefaultName "chinese-c07e94a5c7cb.nnue"
  
  namespace NNUE {
  class Network;
@@ -571,7 +571,7 @@ index 2ad82719..58fd9e1b 100644
      std::stringstream ss;
 -    ss << "Pikafish " << version << std::setfill('0');
 +    // KuihuaFish (葵花鱼): a modified version of Pikafish that evaluates with the
-+    // Fairy-Stockfish xiangqi network (GPL-3.0 section 5a notice)
++    // Fairy-Stockfish chinese network (GPL-3.0 section 5a notice)
 +    ss << "KuihuaFish " << version << std::setfill('0');
  
      if constexpr (version == "dev")
@@ -580,7 +580,7 @@ index 2ad82719..58fd9e1b 100644
  #endif
      }
  
-+    ss << " (modified Pikafish-2026-09-06, Fairy-Stockfish xiangqi NNUE)";
++    ss << " (modified Pikafish-2026-09-06, Fairy-Stockfish chinese NNUE)";
 +
      return ss.str();
  }
@@ -950,9 +950,9 @@ index 00000000..1c518769
 +  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 +*/
 +
-+// Input features of the Fairy-Stockfish xiangqi NNUE (HalfKAv2 "variants"
++// Input features of the Fairy-Stockfish chinese NNUE (HalfKAv2 "variants"
 +// feature set of Fairy-Stockfish, src/nnue/features/half_ka_v2_variants.cpp),
-+// specialised for the 9x10 xiangqi board.
++// specialised for the 9x10 chinese board.
 +//
 +// Fairy-Stockfish numbers the squares of a variant board as rank * 9 + file,
 +// which is exactly the Pikafish square numbering. For the black perspective
@@ -2220,7 +2220,7 @@ index e8c90e2a..e8bd2e23 100644
 -              "The default net can be downloaded from: "
 -              "https://github.com/official-pikafish/Networks/releases/download/master-net/"
 -              + std::string(evalFile.defaultName);
-+              "This engine uses the Fairy-Stockfish xiangqi network "
++              "This engine uses the Fairy-Stockfish chinese network "
 +              + std::string(evalFile.defaultName)
 +              + " (https://github.com/fairy-stockfish/Fairy-Stockfish-NNUE).";
              std::string msg5 = "The engine will be terminated now.";
@@ -2289,7 +2289,7 @@ index 8e7cd5e4..db86c725 100644
    along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
  
-+// Incremental accumulator updates for the Fairy-Stockfish xiangqi network.
++// Incremental accumulator updates for the Fairy-Stockfish chinese network.
 +// The accumulator of a position is computed lazily: from the nearest computed
 +// ancestor by forward incremental updates, or, after a move of the own king
 +// (king bucket change), by a refresh through the Finny-table cache followed
@@ -3212,7 +3212,7 @@ index e2fab0ff..608819cb 100644
  */
  
  // Class for difference calculation of NNUE evaluation function
-+// (Fairy-Stockfish xiangqi network: 16-bit feature transformer weights)
++// (Fairy-Stockfish chinese network: 16-bit feature transformer weights)
  
  #ifndef NNUE_ACCUMULATOR_H_INCLUDED
  #define NNUE_ACCUMULATOR_H_INCLUDED
@@ -3337,7 +3337,7 @@ index 0cfedd51..bf33adeb 100644
  
 -// Input features and network structure used in NNUE evaluation function
 +// Input features and network structure used in NNUE evaluation function.
-+// This is the architecture of the Fairy-Stockfish xiangqi network
++// This is the architecture of the Fairy-Stockfish chinese network
 +// (Fairy-Stockfish src/nnue/nnue_architecture.h):
 +//   HalfKAv2 (10530) -> 2 x 512 -> 16 -> 32 -> 1, 8 PSQT buckets, 8 layer stacks.
  
@@ -3531,7 +3531,7 @@ index 55a51122..ee4ea83f 100644
  
 -// A class that converts the input features of the NNUE evaluation function
 +// A class that converts the input features of the NNUE evaluation function.
-+// Fairy-Stockfish xiangqi network: 16-bit weights, 32-bit PSQT weights, and
++// Fairy-Stockfish chinese network: 16-bit weights, 32-bit PSQT weights, and
 +// the output of each perspective is the accumulator clipped to [0, 127].
  
  #ifndef NNUE_FEATURE_TRANSFORMER_H_INCLUDED
@@ -4459,7 +4459,7 @@ index bfca22b9..17bde234 100644
      Color us = sideToMove, them = ~us;
  
 +    // Checks in the cycle (rule_judge has ruled out a side checking on every move). 一将一捉 (KuihuaFish,
-+    // 2026-12-10): a side that alternates checks with chases of the same piece loses, as the Chinese Xiangqi
++    // 2026-12-10): a side that alternates checks with chases of the same piece loses, as the Chinese Chinese
 +    // Association's rules count it among the forbidden continuous attacks (the web app's core/repetition.ts
 +    // judges games so). The side answering the checks is never at fault for chasing, and a cycle with checks
 +    // by both sides is a draw.
