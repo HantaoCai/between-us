@@ -173,13 +173,21 @@ export function PeerRoomProvider({ children }: { children?: ReactNode }) {
   }, [])
 
   // 离开整个 /games 树（去墙等）时暂存，不销毁——回来还能接
+  // StrictMode 会先假卸载再挂上，立刻 park 会把回调换成空处理，人机回着就丢了
+  const providerAliveRef = useRef(true)
   useEffect(() => {
+    providerAliveRef.current = true
     return () => {
+      providerAliveRef.current = false
       const cur = sessionRef.current
       if (!cur) return
-      sessionRef.current = null
-      peerLog('房间上下文：离开游戏区，暂存 Peer')
-      parkPeerSession(cur)
+      window.setTimeout(() => {
+        if (providerAliveRef.current) return
+        if (sessionRef.current && sessionRef.current !== cur) return
+        if (sessionRef.current === cur) sessionRef.current = null
+        peerLog('房间上下文：离开游戏区，暂存 Peer')
+        parkPeerSession(cur)
+      }, 150)
     }
   }, [])
 

@@ -3866,6 +3866,51 @@ a.game-lobby-ghost {
   box-shadow: inset 0 0 0 2px #d7a13a;
 }
 
+.game-xq-last {
+  position: absolute;
+  inset: 4%;
+  z-index: 4;
+  pointer-events: none;
+  background:
+    linear-gradient(#c8922a, #c8922a) left top / 30% 2.5px no-repeat,
+    linear-gradient(#c8922a, #c8922a) left top / 2.5px 30% no-repeat,
+    linear-gradient(#c8922a, #c8922a) right top / 30% 2.5px no-repeat,
+    linear-gradient(#c8922a, #c8922a) right top / 2.5px 30% no-repeat,
+    linear-gradient(#c8922a, #c8922a) left bottom / 30% 2.5px no-repeat,
+    linear-gradient(#c8922a, #c8922a) left bottom / 2.5px 30% no-repeat,
+    linear-gradient(#c8922a, #c8922a) right bottom / 30% 2.5px no-repeat,
+    linear-gradient(#c8922a, #c8922a) right bottom / 2.5px 30% no-repeat;
+}
+
+.game-xq-last.is-from {
+  opacity: 0.72;
+}
+
+.game-xq-last.is-to {
+  background:
+    linear-gradient(#e0a21a, #e0a21a) left top / 34% 3px no-repeat,
+    linear-gradient(#e0a21a, #e0a21a) left top / 3px 34% no-repeat,
+    linear-gradient(#e0a21a, #e0a21a) right top / 34% 3px no-repeat,
+    linear-gradient(#e0a21a, #e0a21a) right top / 3px 34% no-repeat,
+    linear-gradient(#e0a21a, #e0a21a) left bottom / 34% 3px no-repeat,
+    linear-gradient(#e0a21a, #e0a21a) left bottom / 3px 34% no-repeat,
+    linear-gradient(#e0a21a, #e0a21a) right bottom / 34% 3px no-repeat,
+    linear-gradient(#e0a21a, #e0a21a) right bottom / 3px 34% no-repeat;
+  filter: drop-shadow(0 0 1.5px rgba(255, 236, 170, 0.85));
+  animation: xq-last-to 0.7s ease-out;
+}
+
+@keyframes xq-last-to {
+  from {
+    transform: scale(1.12);
+    opacity: 0.35;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 .game-xq-piece {
   position: absolute;
   left: 50%;
@@ -3891,7 +3936,7 @@ a.game-lobby-ghost {
 .game-xq-piece.is-last {
   filter:
     drop-shadow(0 0 1px #fff8e8)
-    drop-shadow(0 0 3px #d7a13a)
+    drop-shadow(0 0 4px #e0a21a)
     drop-shadow(0 1.5px 1.5px rgba(40, 24, 8, 0.22));
 }
 
@@ -3925,7 +3970,8 @@ a.game-lobby-ghost {
   .game-xq-cell.is-hang-major:not(.has-piece)::after,
   .game-xq-piece.is-hang-blunder,
   .game-xq-piece.is-blunder-shake,
-  .game-xq-cell.is-blunder-flash::after {
+  .game-xq-cell.is-blunder-flash::after,
+  .game-xq-last.is-to {
     animation: none;
   }
 }
