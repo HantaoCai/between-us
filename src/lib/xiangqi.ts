@@ -555,6 +555,50 @@ export function hangRiskByTargets(
   return out
 }
 
+/** 从 from 出发可白吃的无根敌子（吃掉后对方无法在落点吃回） */
+export function freeCaptureTargets(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  from: number,
+): Set<number> {
+  const out = new Set<number>()
+  const enemy = otherSide(side)
+  for (const move of legalMovesFrom(board, side, from)) {
+    if (!board[move.to]) continue
+    const next = applyMove(board, move)
+    if (cheapestCapture(next, enemy, move.to) < 0) out.add(move.to)
+  }
+  return out
+}
+
+export type XiangqiTargetHints = {
+  targets: Set<number>
+  freeCaptures: Set<number>
+  hangRisks: Map<number, 'minor' | 'major'>
+}
+
+/** 一次遍历合法走法，同时得出可走格、可白吃无根敌子与送吃风险 */
+export function analyzeTargets(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  from: number,
+): XiangqiTargetHints {
+  const targets = new Set<number>()
+  const freeCaptures = new Set<number>()
+  const hangRisks = new Map<number, 'minor' | 'major'>()
+  const enemy = otherSide(side)
+  for (const move of legalMovesFrom(board, side, from)) {
+    targets.add(move.to)
+    if (board[move.to]) {
+      const next = applyMove(board, move)
+      if (cheapestCapture(next, enemy, move.to) < 0) freeCaptures.add(move.to)
+    }
+    const risk = moveHangRisk(board, side, move)
+    if (risk !== 'none') hangRisks.set(move.to, risk)
+  }
+  return { targets, freeCaptures, hangRisks }
+}
+
 /** side 一方正被攻击且无根的棋子（将帅除外）：被攻击格 → 攻击它的子所在格 */
 export function threatenedPieces(board: XiangqiBoard, side: XiangqiSide): Map<number, number[]> {
   const out = new Map<number, number[]>()

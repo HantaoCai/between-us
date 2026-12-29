@@ -3951,6 +3951,24 @@ a.game-lobby-ghost {
     drop-shadow(0 1.5px 1.5px rgba(40, 24, 8, 0.22));
 }
 
+.game-xq-piece.is-capture-free {
+  filter:
+    drop-shadow(0 0 1px #f0fdf4)
+    drop-shadow(0 0 4px #16a34a)
+    drop-shadow(0 1.5px 1.5px rgba(40, 24, 8, 0.22));
+}
+
+.game-xq-free-capture {
+  position: absolute;
+  inset: -2%;
+  z-index: 5;
+  border-radius: 50%;
+  border: 2px solid #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25);
+  background: rgba(22, 163, 74, 0.12);
+  pointer-events: none;
+}
+
 .game-xq-piece.is-check {
   animation: xq-check-pulse 0.9s ease-in-out infinite alternate;
 }

@@ -9,12 +9,12 @@ import { isSoloPlay } from '../../lib/botRoomSession'
 import { setSoloRoomPresenceGame } from '../../lib/peerRoomsApi'
 import { aboutLabel, otherAbout, type NoteAbout } from '../../lib/notes'
 import {
+  analyzeTargets,
   applyMove,
   boardFromFlat,
   boardOutcome,
   canMove,
   formatMove,
-  hangRiskByTargets,
   initialXiangqiBoard,
   isInCheck,
   isMajorHangMisstep,
@@ -151,6 +151,7 @@ type SyncMsg = {
   last: LastMove | null
   moves: Array<{ from: number; to: number; piece: XiangqiPiece; captured: XiangqiPiece | null }>
   undo?: SyncUndo | null
+  advice?: boolean
 }
 
 type Msg =
@@ -158,7 +159,7 @@ type Msg =
   | { type: 'ready' }
   | { type: 'need-start' }
   | { type: 'need-sync' }
-  | { type: 'start'; seq: number; red: NoteAbout }
+  | { type: 'start'; seq: number; red: NoteAbout; advice?: boolean }
   | { type: 'move'; seq: number; from: number; to: number; by: NoteAbout }
   | { type: 'undo-ask'; seq: number; from: number; to: number; by: NoteAbout }
   | { type: 'undo-ok'; seq: number; from: number; to: number }
@@ -212,6 +213,7 @@ function isSync(raw: Msg): raw is SyncMsg {
   if (msg.undo != null) {
     if (!isAbout(msg.undo.by) || !isIndex(msg.undo.from) || !isIndex(msg.undo.to)) return false
   }
+  if (msg.advice !== undefined && typeof msg.advice !== 'boolean') return false
   return true
 }
 
@@ -242,6 +244,7 @@ export function XiangqiPage() {
   const moveCount = history.length
   const [showRecord, setShowRecord] = useState(readShowRecord)
   const [adviceOn, setAdviceOn] = useState(readAdviceOn)
+  const [sandboxAdviceOn, setSandboxAdviceOn] = useState(false)
   const [opening, setOpening] = useState(() => xiangqiOpeningForSide(readXiangqiOpening(), readXiangqiSoloSide()))
   const [openingOpen, setOpeningOpen] = useState(false)
   const [soloSide, setSoloSide] = useState(readXiangqiSoloSide)
@@ -276,6 +279,8 @@ export function XiangqiPage() {
   const placeLockRef = useRef(false)
   const [recovering, setRecovering] = useState(false)
   const recoveringRef = useRef(false)
+  const adviceOnRef = useRef(adviceOn)
+  adviceOnRef.current = adviceOn
 
   whoRef.current = who
   peerWhoRef.current = peerWho
@@ -400,6 +405,7 @@ export function XiangqiPage() {
         captured: m.captured,
       })),
       firstRed: firstRedRef.current,
+      advice: adviceOnRef.current,
     }
   }
 
@@ -451,6 +457,7 @@ export function XiangqiPage() {
       captured: last.captured,
     }), last) : '')
     firstRedRef.current = saved.firstRed
+    if (typeof saved.advice === 'boolean') setAdviceOn(saved.advice)
     clearUndoAsk()
     placeLockRef.current = false
     setSelected(null)
@@ -660,6 +667,7 @@ export function XiangqiPage() {
         captured: m.captured,
       })),
       undo,
+      advice: adviceOnRef.current,
     }
   }
 
@@ -682,6 +690,7 @@ export function XiangqiPage() {
     setMoveHint('')
     setSelected(null)
     setSandbox(null)
+    setSandboxAdviceOn(false)
     clearUndoAsk()
   }
 
@@ -694,6 +703,7 @@ export function XiangqiPage() {
       type: 'start',
       seq: seqRef.current,
       red,
+      advice: adviceOnRef.current,
     })
     sessionRef.current?.sendReliable(buildSync())
   }
@@ -751,6 +761,9 @@ export function XiangqiPage() {
       captured: m.captured,
     }))
     setHistory(historyRef.current)
+    if (!sessionRef.current?.isHost && typeof msg.advice === 'boolean') {
+      setAdviceOn(msg.advice)
+    }
     const lastPlayed = historyRef.current[historyRef.current.length - 1]
     setLastNote(
       lastPlayed
@@ -982,6 +995,7 @@ export function XiangqiPage() {
       if (!Number.isInteger(msg.seq) || msg.seq <= seqRef.current) return
       if (!isAbout(msg.red)) return
       seqRef.current = msg.seq
+      if (typeof msg.advice === 'boolean') setAdviceOn(msg.advice)
       resetBoardState(msg.red)
       setPhase('play')
       markRecovered()
@@ -1116,10 +1130,16 @@ export function XiangqiPage() {
     setBotLevel(id)
   }
 
-  function restartSolo(nextOpening: XiangqiOpeningId, nextSide: XiangqiSide, nextLevel: XiangqiLevelId) {
+  function restartSolo(
+    nextOpening: XiangqiOpeningId,
+    nextSide: XiangqiSide,
+    nextLevel: XiangqiLevelId,
+    nextAdviceOn: boolean,
+  ) {
     pickBotLevel(nextLevel)
     pickOpening(nextOpening)
     pickSoloSide(nextSide)
+    setAdviceEnabled(nextAdviceOn)
     setOpeningOpen(false)
     placeLockRef.current = false
     blunderConfirmRef.current = null
@@ -1428,6 +1448,7 @@ export function XiangqiPage() {
     setSelected(null)
     blunderConfirmRef.current = null
     setBlunderFlash(null)
+    setSandboxAdviceOn(adviceOn)
     setSandbox({
       ...sandboxStart(startLimit),
       liveMoves: history.slice(),
@@ -1501,7 +1522,8 @@ export function XiangqiPage() {
   }
 
   const advice = useXiangqiAdvice(shown, shownSide, sandbox ? 'sandbox' : 'live')
-  const canAdvise = adviceOn && (sandbox ? !sandOver : playable && !spectating && !undoAsk)
+  const effectiveAdviceOn = sandbox && phase === 'done' ? sandboxAdviceOn : adviceOn
+  const canAdvise = effectiveAdviceOn && (sandbox ? !sandOver : playable && !spectating && !undoAsk)
   const adviceNow = canAdvise ? advice.current : null
   const adviceMove = adviceNow?.move ?? null
 
@@ -1521,8 +1543,7 @@ export function XiangqiPage() {
     if (canAdvise) runAdvice(id)
   }
 
-  function toggleAdvice() {
-    const next = !adviceOn
+  function setAdviceEnabled(next: boolean) {
     setAdviceOn(next)
     if (!next) advice.cancel()
     try {
@@ -1530,6 +1551,12 @@ export function XiangqiPage() {
     } catch {
       /* ignore */
     }
+  }
+
+  function toggleSandboxAdvice() {
+    const next = !sandboxAdviceOn
+    setSandboxAdviceOn(next)
+    if (!next) advice.cancel()
   }
 
   function runAdvice(level: XiangqiLevelId) {
@@ -1548,6 +1575,7 @@ export function XiangqiPage() {
 
   function closeSandbox() {
     advice.cancel()
+    setSandboxAdviceOn(false)
     setSandbox(null)
   }
 
@@ -1557,21 +1585,15 @@ export function XiangqiPage() {
     else playMove(adviceMove.from, adviceMove.to)
   }
 
-  const targets = useMemo(() => {
-    if (shownSelected == null || !playable) return new Set<number>()
-    return new Set(legalMovesFrom(shown, shownMover, shownSelected).map((m) => m.to))
-  }, [shownSelected, playable, shown, shownMover])
-
-  const hangRisks = useMemo(() => {
+  const { targets, freeCaptures, hangRisks } = useMemo(() => {
     if (shownSelected == null || !playable) {
-      return new Map<number, 'minor' | 'major'>()
+      return {
+        targets: new Set<number>(),
+        freeCaptures: new Set<number>(),
+        hangRisks: new Map<number, 'minor' | 'major'>(),
+      }
     }
-    const map = hangRiskByTargets(shown, shownMover, shownSelected)
-    const out = new Map<number, 'minor' | 'major'>()
-    for (const [to, risk] of map) {
-      if (risk !== 'none') out.set(to, risk)
-    }
-    return out
+    return analyzeTargets(shown, shownMover, shownSelected)
   }, [shownSelected, playable, shown, shownMover])
 
   // 沙盘里棋谱就是推演路线，始终摆出来
@@ -1663,6 +1685,11 @@ export function XiangqiPage() {
               只看不玩，棋盘会自动更新
             </p>
           ) : null}
+          {!spectating && isHost && !solo ? (
+            <div className="game-xq-opening mb-4">
+              <XiangqiAdviceSetup adviceOn={adviceOn} onAdvice={setAdviceEnabled} />
+            </div>
+          ) : null}
           {!spectating && isHost ? (
             <div className="mb-4 space-y-4">
               {solo ? (
@@ -1673,6 +1700,8 @@ export function XiangqiPage() {
                   onSide={pickSoloSide}
                   level={botLevel}
                   onLevel={pickBotLevel}
+                  adviceOn={adviceOn}
+                  onAdvice={setAdviceEnabled}
                 />
               ) : null}
               <button
@@ -1801,6 +1830,7 @@ export function XiangqiPage() {
                 const isTarget = targets.has(index)
                 const hangRisk = hangRisks.get(index)
                 const isCapture = isTarget && !!cell
+                const isFreeCapture = isCapture && freeCaptures.has(index)
                 const isSelected = shownSelected === index
                 const isBlunderFlash = !sandbox && blunderFlash === index
                 const attackers = threats.get(index)
@@ -1867,7 +1897,7 @@ export function XiangqiPage() {
                           isSelected ? 'is-selected' : '',
                           isLast ? 'is-last' : '',
                           kingInCheck ? 'is-check' : '',
-                          isCapture ? 'is-capture' : '',
+                          isFreeCapture ? 'is-capture-free' : isCapture ? 'is-capture' : '',
                           hangRisk === 'major' ? 'is-hang-blunder' : '',
                           isBlunderFlash ? 'is-blunder-shake' : '',
                         ].join(' ')}
@@ -1877,6 +1907,7 @@ export function XiangqiPage() {
                         aria-hidden
                       />
                     ) : null}
+                    {isFreeCapture ? <span className="game-xq-free-capture" aria-hidden /> : null}
                     {cell && attackers ? (
                       <span
                         className={`game-xq-threat${isMajorPiece(cell) ? ' is-major' : ''}`}
@@ -1923,17 +1954,19 @@ export function XiangqiPage() {
                 <button type="button" className="game-xq-record-toggle" disabled={!sandbox.moves.length} onClick={resetSandbox}>
                   重推
                 </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={adviceOn}
-                  className="game-xq-record-toggle"
-                  onClick={toggleAdvice}
-                >
-                  <span className="game-xq-switch" aria-hidden />
-                  支招
-                </button>
-                {adviceOn ? (
+                {phase === 'done' ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={sandboxAdviceOn}
+                    className="game-xq-record-toggle"
+                    onClick={toggleSandboxAdvice}
+                  >
+                    <span className="game-xq-switch" aria-hidden />
+                    支招
+                  </button>
+                ) : null}
+                {effectiveAdviceOn ? (
                   <button
                     type="button"
                     className="game-xq-record-toggle game-xq-advice-toggle"
@@ -1961,18 +1994,6 @@ export function XiangqiPage() {
                     <span className="game-xq-switch" aria-hidden />
                     棋谱
                   </button>
-                  {phase === 'play' && !spectating ? (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={adviceOn}
-                      className="game-xq-record-toggle"
-                      onClick={toggleAdvice}
-                    >
-                      <span className="game-xq-switch" aria-hidden />
-                      支招
-                    </button>
-                  ) : null}
                   {adviceOn && phase === 'play' && !spectating ? (
                     <button
                       type="button"
@@ -2021,7 +2042,13 @@ export function XiangqiPage() {
             )}
 
             {solo && openingOpen && !sandbox ? (
-              <XiangqiRestartSetup opening={opening} side={soloSide} level={botLevel} onStart={restartSolo} />
+              <XiangqiRestartSetup
+                opening={opening}
+                side={soloSide}
+                level={botLevel}
+                adviceOn={adviceOn}
+                onStart={restartSolo}
+              />
             ) : null}
 
             {adviceNow ? (
@@ -2090,6 +2117,11 @@ export function XiangqiPage() {
                     </p>
                   </div>
                 )}
+                {!solo && isHost && !spectating ? (
+                  <div className="game-xq-opening mb-3">
+                    <XiangqiAdviceSetup adviceOn={adviceOn} onAdvice={setAdviceEnabled} />
+                  </div>
+                ) : null}
                 <RematchConsentBar
                   ask={rematch.ask}
                   spectating={spectating}
@@ -2474,32 +2506,78 @@ function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
   )
 }
 
+function XiangqiAdviceSetup({
+  adviceOn,
+  onAdvice,
+}: {
+  adviceOn: boolean
+  onAdvice: (next: boolean) => void
+}) {
+  return (
+    <>
+      <p className="game-xq-opening-hint" id="xq-advice">
+        局内 AI 支招（开局后不可更改）
+      </p>
+      <div className="game-xq-side-list" role="group" aria-labelledby="xq-advice">
+        <button
+          type="button"
+          aria-pressed={!adviceOn}
+          className="game-xq-opening-item"
+          onClick={() => onAdvice(false)}
+        >
+          <span>关闭支招</span>
+          <small>独立思考，不看提示</small>
+        </button>
+        <button
+          type="button"
+          aria-pressed={adviceOn}
+          className="game-xq-opening-item"
+          onClick={() => onAdvice(true)}
+        >
+          <span>允许支招</span>
+          <small>对局中可请 AI 支招</small>
+        </button>
+      </div>
+    </>
+  )
+}
+
 function XiangqiRestartSetup({
   opening: initialOpening,
   side: initialSide,
   level: initialLevel,
+  adviceOn: initialAdviceOn,
   onStart,
 }: {
   opening: XiangqiOpeningId
   side: XiangqiSide
   level: XiangqiLevelId
-  onStart: (opening: XiangqiOpeningId, side: XiangqiSide, level: XiangqiLevelId) => void
+  adviceOn: boolean
+  onStart: (
+    opening: XiangqiOpeningId,
+    side: XiangqiSide,
+    level: XiangqiLevelId,
+    adviceOn: boolean,
+  ) => void
 }) {
   const [opening, setOpening] = useState(initialOpening)
   const [side, setSide] = useState(initialSide)
   const [level, setLevel] = useState(initialLevel)
+  const [adviceOn, setAdviceOn] = useState(initialAdviceOn)
   return (
     <XiangqiSetup
       opening={opening}
       side={side}
       level={level}
+      adviceOn={adviceOn}
+      onAdvice={setAdviceOn}
       onLevel={setLevel}
       onOpening={setOpening}
       onSide={(next) => {
         setSide(next)
         setOpening((id) => xiangqiOpeningForSide(id, next))
       }}
-      onStart={() => onStart(opening, side, level)}
+      onStart={() => onStart(opening, side, level, adviceOn)}
     />
   )
 }
@@ -2522,6 +2600,8 @@ function XiangqiSetup({
   onSide,
   level,
   onLevel,
+  adviceOn,
+  onAdvice,
   onStart,
 }: {
   opening: XiangqiOpeningId
@@ -2530,6 +2610,8 @@ function XiangqiSetup({
   onLevel: (id: XiangqiLevelId) => void
   onOpening: (id: XiangqiOpeningId) => void
   onSide: (side: XiangqiSide) => void
+  adviceOn: boolean
+  onAdvice: (next: boolean) => void
   onStart?: () => void
 }) {
   const botSide: XiangqiSide = side === 'red' ? 'black' : 'red'
@@ -2583,6 +2665,7 @@ function XiangqiSetup({
           </button>
         ))}
       </div>
+      <XiangqiAdviceSetup adviceOn={adviceOn} onAdvice={onAdvice} />
       <p className="game-xq-opening-hint" id="xq-bot-opening">
         电脑开局（{sideLabel(botSide)}）
       </p>

@@ -136,6 +136,7 @@ export type SavedXiangqi = {
   last: { from: number; to: number } | null
   moves: SavedXiangqiMove[]
   firstRed: NoteAbout
+  advice?: boolean
 }
 
 /** 扑克钓鱼：回大厅 / 刷新后接着同一局（含终局） */
@@ -392,6 +393,7 @@ export function isSavedXiangqi(value: unknown): value is SavedXiangqi {
     if (!isXiangqiIndex(g.last.from) || !isXiangqiIndex(g.last.to)) return false
   }
   if (!Array.isArray(g.moves)) return false
+  if (g.advice !== undefined && typeof g.advice !== 'boolean') return false
   return g.moves.every(isSavedXiangqiMove)
 }
 

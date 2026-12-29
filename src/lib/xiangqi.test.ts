@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { boardAfterMoves, xiangqiAdvice } from './xiangqiAdvice'
 import {
+  analyzeTargets,
   applyMove,
   boardOutcome,
   canMove,
   emptyXiangqiBoard,
   formatMove,
+  freeCaptureTargets,
   initialXiangqiBoard,
   playMove,
   undoPlayed,
@@ -691,5 +693,30 @@ describe('沙盘起点与 AI 支招', () => {
     const a = playMove(initialXiangqiBoard(), { from: 70, to: 67 })!
     const move = xiangqiAdvice({ board: a.board, side: 'black', history: [a.played] })
     expect(move && canMove(a.board, 'black', move)).toBe(true)
+  })
+})
+
+describe('进攻无根棋子识别', () => {
+  it('区分可白吃的无根敌子与有根敌子', () => {
+    const board = emptyXiangqiBoard()
+    board[xiangqiIndex(9, 3)] = 'rk'
+    board[xiangqiIndex(0, 5)] = 'bk'
+    const rook = xiangqiIndex(5, 4)
+    const freeHorse = xiangqiIndex(5, 1)
+    const guardedPawn = xiangqiIndex(5, 7)
+    board[rook] = 'rr'
+    board[freeHorse] = 'bn'
+    board[guardedPawn] = 'bp'
+    // 用黑车保护 guardedPawn
+    board[xiangqiIndex(2, 7)] = 'br'
+
+    const free = freeCaptureTargets(board, 'red', rook)
+    expect(free.has(freeHorse)).toBe(true)
+    expect(free.has(guardedPawn)).toBe(false)
+
+    const analyzed = analyzeTargets(board, 'red', rook)
+    expect(analyzed.targets.has(freeHorse)).toBe(true)
+    expect(analyzed.targets.has(guardedPawn)).toBe(true)
+    expect(analyzed.freeCaptures).toEqual(free)
   })
 })
