@@ -43,7 +43,7 @@ export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): s
   const checkers = attackers.filter((a) => pieceAttacks(board, a.at, king))
   if (checkers.length > 1) return '双将'
   const checker = checkers[0]
-  if (!checker) return '对面笑'
+  if (!checker) return '绝杀'
 
   const escapes: number[] = []
   for (const [dd, dc] of [
@@ -155,7 +155,7 @@ export function xiangqiMateName(board: XiangqiBoard, winnerSide: XiangqiSide): s
       next[king] = null
       return to !== ownKing && kingsFace(next)
     })
-    if (faceBlocks) return '白脸将'
+    if (faceBlocks) return '对面笑'
   }
 
   const pair = (x: XiangqiKind, y: XiangqiKind) =>

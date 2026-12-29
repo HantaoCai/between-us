@@ -69,7 +69,7 @@ export const games: GameInfo[] = [
     id: 'xiangqi',
     title: '象棋',
     blurb: '红先黑后，点选走子。将死或困毙对方获胜。',
-    path: '/games/xiangqi',
+    path: '/games/chinese-chess',
     tag: '棋牌',
     cover: 'games/xiangqi.jpg',
     needsRoom: true,
