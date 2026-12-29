@@ -17,6 +17,8 @@ import {
   moveLeavesPieceHung,
   moveTradeLoss,
   pieceAttacks,
+  quietMoveCount,
+  XIANGQI_QUIET_DRAW,
   soloUndoSteps,
   threatenedPieces,
   xiangqiIndex,
@@ -289,6 +291,14 @@ describe('xiangqi check and ending', () => {
     expect(threatenedPieces(board, 'red').has(xiangqiIndex(7, 3))).toBe(true)
     put(board, 7, 0, 'rr')
     expect(threatenedPieces(board, 'red').has(xiangqiIndex(7, 3))).toBe(false)
+  })
+
+  it('counts moves since the last capture for the 80-move draw', () => {
+    const quiet: XiangqiPlayed = { from: 89, to: 80, piece: 'rr', captured: null }
+    const capture: XiangqiPlayed = { from: 70, to: 7, piece: 'rc', captured: 'bn' }
+    expect(quietMoveCount([])).toBe(0)
+    expect(quietMoveCount([quiet, capture])).toBe(0)
+    expect(quietMoveCount([capture, ...Array<XiangqiPlayed>(80).fill(quiet)])).toBe(XIANGQI_QUIET_DRAW)
   })
 
   it('writes JJ-style notation for a cannon shift', () => {

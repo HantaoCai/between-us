@@ -132,7 +132,7 @@ export type SavedXiangqi = {
   turn: NoteAbout
   red: NoteAbout
   winner: NoteAbout | null
-  endReason: 'mate' | 'stalemate' | 'resign' | null
+  endReason: 'mate' | 'stalemate' | 'resign' | 'draw' | null
   last: { from: number; to: number } | null
   moves: SavedXiangqiMove[]
   firstRed: NoteAbout
@@ -380,7 +380,8 @@ export function isSavedXiangqi(value: unknown): value is SavedXiangqi {
     g.endReason != null &&
     g.endReason !== 'mate' &&
     g.endReason !== 'stalemate' &&
-    g.endReason !== 'resign'
+    g.endReason !== 'resign' &&
+    g.endReason !== 'draw'
   ) {
     return false
   }

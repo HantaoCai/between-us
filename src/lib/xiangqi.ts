@@ -403,6 +403,15 @@ export function soloUndoSteps(history: readonly XiangqiPlayed[], side: XiangqiSi
   return prev && pieceSide(prev.piece) === side ? 2 : 0
 }
 
+export const XIANGQI_QUIET_DRAW = 80
+
+/** 自上一次吃子以来连续走了多少步（双方各算一步） */
+export function quietMoveCount(history: readonly XiangqiPlayed[]): number {
+  let count = 0
+  for (let i = history.length - 1; i >= 0 && history[i]!.captured == null; i--) count++
+  return count
+}
+
 function isLegalMove(board: XiangqiBoard, side: XiangqiSide, move: XiangqiMove): boolean {
   const piece = board[move.from]
   if (!piece || pieceSide(piece) !== side) return false

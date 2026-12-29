@@ -5,6 +5,8 @@ import {
   boardOutcome,
   canMove,
   initialXiangqiBoard,
+  quietMoveCount,
+  XIANGQI_QUIET_DRAW,
   sideForPlayer,
   undoPlayed,
   type XiangqiBoard,
@@ -20,7 +22,7 @@ type BotState = {
   turn: NoteAbout
   red: NoteAbout
   winner: NoteAbout | null
-  endReason: 'mate' | 'stalemate' | 'resign' | null
+  endReason: 'mate' | 'stalemate' | 'resign' | 'draw' | null
   history: XiangqiPlayed[]
   last: { from: number; to: number } | null
 }
@@ -65,7 +67,7 @@ export function createXiangqiBotDriver(opts: {
   }
 
   function applyLocalMove(from: number, to: number, by: NoteAbout): boolean {
-    if (!state || state.winner) return false
+    if (!state || state.endReason) return false
     if (state.turn !== by) return false
     const side = sideForPlayer(state.red, by)
     if (!canMove(state.board, side, { from, to })) return false
@@ -82,6 +84,10 @@ export function createXiangqiBotDriver(opts: {
       state.endReason = outcome
       return true
     }
+    if (quietMoveCount(state.history) >= XIANGQI_QUIET_DRAW) {
+      state.endReason = 'draw'
+      return true
+    }
     state.turn = otherAbout(by)
     return true
   }
@@ -92,7 +98,7 @@ export function createXiangqiBotDriver(opts: {
   }
 
   function scheduleBotMove(attempt = 0) {
-    if (destroyed || !state || state.winner) return
+    if (destroyed || !state || state.endReason) return
     if (state.turn !== botWho) return
     if (thinking) return
     thinking = true
@@ -105,7 +111,7 @@ export function createXiangqiBotDriver(opts: {
       let shouldRetry = false
       try {
         if (destroyed || !state || token !== moveToken) return
-        if (state.seq !== snapSeq || state.turn !== botWho || state.winner) return
+        if (state.seq !== snapSeq || state.turn !== botWho || state.endReason) return
         const side = sideForPlayer(state.red, botWho)
         const move = pickXiangqiMove(state.board, side)
         if (!move) {
@@ -232,7 +238,8 @@ export function createXiangqiBotDriver(opts: {
         endReason:
           msg.endReason === 'mate' ||
           msg.endReason === 'stalemate' ||
-          msg.endReason === 'resign'
+          msg.endReason === 'resign' ||
+          msg.endReason === 'draw'
             ? msg.endReason
             : null,
         history,
@@ -264,7 +271,7 @@ export function createXiangqiBotDriver(opts: {
       if (!state) return
       if (typeof msg.seq !== 'number' || msg.seq !== state.seq) return
       if (!isIndex(msg.from) || !isIndex(msg.to)) return
-      if (state.winner) {
+      if (state.endReason) {
         reply({ type: 'undo-no', seq: state.seq })
         return
       }
@@ -289,7 +296,7 @@ export function createXiangqiBotDriver(opts: {
     }
     if (msg.type === 'resign') {
       if (!state || !isAbout(msg.by)) return
-      if (state.winner || state.turn !== msg.by) return
+      if (state.endReason || state.turn !== msg.by) return
       cancelThinking()
       state.winner = otherAbout(msg.by)
       state.endReason = 'resign'

@@ -22,6 +22,8 @@ import {
   legalMovesFrom,
   PIECE_LABEL,
   pieceSide,
+  quietMoveCount,
+  XIANGQI_QUIET_DRAW,
   sideForPlayer,
   soloUndoSteps,
   threatenedPieces,
@@ -66,7 +68,7 @@ import { usePeerGameSession } from '../../lib/usePeerGameSession'
 import { assetUrl } from '../../lib/assetUrl'
 
 const RULE =
-  '红先黑后。将死或困毙对方获胜。人机悔棋退回自己上一手和对方应着。双人自己走完可申请悔棋，需对方同意。可认输。'
+  '红先黑后。将死或困毙对方获胜。双方连续 80 步没吃子判和。人机悔棋退回自己上一手和对方应着。双人自己走完可申请悔棋，需对方同意。可认输。'
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-shuai1'
@@ -82,7 +84,7 @@ function readShowRecord(): boolean {
 }
 
 type Phase = 'lobby' | 'wait' | 'play' | 'done'
-type EndReason = 'mate' | 'stalemate' | 'resign'
+type EndReason = 'mate' | 'stalemate' | 'resign' | 'draw'
 type UndoAsk = 'waiting' | 'decide'
 type LastMove = { from: number; to: number }
 type SyncUndo = { by: NoteAbout; from: number; to: number }
@@ -156,7 +158,8 @@ function isSync(raw: Msg): raw is SyncMsg {
     msg.endReason != null &&
     msg.endReason !== 'mate' &&
     msg.endReason !== 'stalemate' &&
-    msg.endReason !== 'resign'
+    msg.endReason !== 'resign' &&
+    msg.endReason !== 'draw'
   ) {
     return false
   }
@@ -245,6 +248,10 @@ export function XiangqiPage() {
     isSpectator: () => spectating,
     isConnected: () => !!sessionRef.current?.conn?.open,
   })
+
+  function isOver(): boolean {
+    return winnerRef.current != null || endReasonRef.current != null
+  }
 
   function clearUndoAsk() {
     undoAskRef.current = null
@@ -397,7 +404,7 @@ export function XiangqiPage() {
     clearUndoAsk()
     placeLockRef.current = false
     setSelected(null)
-    setPhase(saved.winner ? 'done' : 'play')
+    setPhase(saved.winner || saved.endReason ? 'done' : 'play')
     markRecovered()
   }
 
@@ -515,7 +522,7 @@ export function XiangqiPage() {
         if (seqRef.current < 1) tryRestoreFromRoom()
       }
       if (seqRef.current > 0) {
-        setPhase(winnerRef.current ? 'done' : 'play')
+        setPhase(isOver() ? 'done' : 'play')
         markRecovered()
       } else if (recoveringRef.current) {
         stayRestoring('正在恢复棋局…')
@@ -698,7 +705,7 @@ export function XiangqiPage() {
         ? formatMove(undoPlayed(boardNext, lastPlayed), lastPlayed)
         : '',
     )
-    setPhase(msg.winner ? 'done' : 'play')
+    setPhase(msg.winner || msg.endReason ? 'done' : 'play')
     placeLockRef.current = false
     setSelected(null)
     if (msg.seq > 0) {
@@ -720,7 +727,8 @@ export function XiangqiPage() {
       msg.last &&
       msg.last.from === keptWaiting.move.from &&
       msg.last.to === keptWaiting.move.to &&
-      !msg.winner
+      !msg.winner &&
+      !msg.endReason
     ) {
       setUndoWaiting(keptWaiting.move, keptWaiting.by)
       window.setTimeout(() => reassertUndoAsk(), 300)
@@ -730,7 +738,7 @@ export function XiangqiPage() {
   }
 
   function applyLocalMove(from: number, to: number, by: NoteAbout): boolean {
-    if (winnerRef.current) return false
+    if (isOver()) return false
     if (undoAskRef.current) return false
     const last = lastRef.current
     if (last && last.from === from && last.to === to && lastMoveBy() === by) {
@@ -780,6 +788,14 @@ export function XiangqiPage() {
       persistRoom()
       return true
     }
+    if (quietMoveCount(historyRef.current) >= XIANGQI_QUIET_DRAW) {
+      endReasonRef.current = 'draw'
+      setEndReason('draw')
+      setPhase('done')
+      placeLockRef.current = false
+      persistRoom()
+      return true
+    }
 
     turnRef.current = nextWho
     setTurn(nextWho)
@@ -822,7 +838,7 @@ export function XiangqiPage() {
   }
 
   function applyResign(by: NoteAbout): boolean {
-    if (winnerRef.current) return false
+    if (isOver()) return false
     if (undoAskRef.current) return false
     if (turnRef.current !== by) return false
     const win = otherAbout(by)
@@ -929,7 +945,7 @@ export function XiangqiPage() {
       return
     }
     if (msg.type === 'undo-ask') {
-      if (winnerRef.current) return
+      if (isOver()) return
       if (!Number.isInteger(msg.seq) || msg.seq !== seqRef.current) return
       if (!isIndex(msg.from) || !isIndex(msg.to)) return
       if (!isAbout(msg.by) || msg.by === whoRef.current) return
@@ -941,7 +957,7 @@ export function XiangqiPage() {
       return
     }
     if (msg.type === 'undo-ok') {
-      if (winnerRef.current) return
+      if (isOver()) return
       if (!Number.isInteger(msg.seq) || msg.seq !== seqRef.current) return
       if (!isIndex(msg.from) || !isIndex(msg.to)) return
       applyUndo({ from: msg.from, to: msg.to })
@@ -1021,7 +1037,7 @@ export function XiangqiPage() {
 
   function playMove(from: number, to: number) {
     if (spectating) return
-    if (phase !== 'play' || winnerRef.current) return
+    if (phase !== 'play' || isOver()) return
     if (undoAskRef.current) return
     if (placeLockRef.current) return
     if (turnRef.current !== whoRef.current) return
@@ -1050,7 +1066,7 @@ export function XiangqiPage() {
 
   function onCell(index: number) {
     if (spectating) return
-    if (phase !== 'play' || winnerRef.current || undoAskRef.current) return
+    if (phase !== 'play' || isOver() || undoAskRef.current) return
     if (turnRef.current !== whoRef.current) return
     const mySide = sideForPlayer(redRef.current, whoRef.current)
     const piece = boardRef.current[index]
@@ -1110,7 +1126,7 @@ export function XiangqiPage() {
       requestSoloUndo()
       return
     }
-    if (winnerRef.current) return
+    if (isOver()) return
     const move = lastRef.current
     if (!move || historyRef.current.length === 0) return
     if (lastMoveBy() !== whoRef.current) return
@@ -1160,7 +1176,7 @@ export function XiangqiPage() {
   }
 
   function requestResign() {
-    if (winnerRef.current || undoAskRef.current) return
+    if (isOver() || undoAskRef.current) return
     if (turnRef.current !== whoRef.current) return
     if (!applyResign(whoRef.current)) return
     sessionRef.current?.sendReliable({
@@ -1246,7 +1262,8 @@ export function XiangqiPage() {
   const peerName = solo ? '机器人' : peerWho ? aboutLabel(peerWho) : '对方'
   const mySide = sideForPlayer(redPlayer, who)
   const inMatch = phase === 'play' || phase === 'done'
-  const mine = turn === who && !winner
+  const over = winner != null || endReason != null
+  const mine = turn === who && !over
   const lastBy = lastMove ? lastMoveBy() : null
   const canAskUndo = solo
     ? !spectating &&
@@ -1254,7 +1271,7 @@ export function XiangqiPage() {
       !rematch.ask &&
       inMatch &&
       (lastBy === who || moveCount >= 2)
-    : !winner &&
+    : !over &&
       phase === 'play' &&
       !undoAsk &&
       moveCount > 0 &&
@@ -1464,12 +1481,12 @@ export function XiangqiPage() {
                     key={view}
                     type="button"
                     role="gridcell"
-                    disabled={!!winner || !mine || !!undoAsk}
+                    disabled={over || !mine || !!undoAsk}
                     onClick={() => onCell(index)}
                     className={[
                       'game-xq-cell',
                       cell ? 'has-piece' : '',
-                      mine && !winner ? 'is-playable' : '',
+                      mine ? 'is-playable' : '',
                       hangRisk === 'minor' ? 'is-hang-minor' : '',
                       hangRisk === 'major' ? 'is-hang-major' : '',
                       isBlunderFlash ? 'is-blunder-flash' : '',
@@ -1586,20 +1603,30 @@ export function XiangqiPage() {
               </p>
             ) : null}
 
-            {phase === 'done' && winner ? (
+            {phase === 'done' && over ? (
               <div className="game-gomoku-end">
-                <XiangqiSettle
-                  iWon={winner === who}
-                  winnerName={aboutLabel(winner)}
-                  loserName={aboutLabel(otherAbout(winner))}
-                  winnerSide={sideForPlayer(redPlayer, winner)}
-                  endReason={endReason ?? 'mate'}
-                  mateName={
-                    (endReason ?? 'mate') === 'mate'
-                      ? xiangqiMateName(board, sideForPlayer(redPlayer, winner))
-                      : ''
-                  }
-                />
+                {winner ? (
+                  <XiangqiSettle
+                    iWon={winner === who}
+                    winnerName={aboutLabel(winner)}
+                    loserName={aboutLabel(otherAbout(winner))}
+                    winnerSide={sideForPlayer(redPlayer, winner)}
+                    endReason={endReason ?? 'mate'}
+                    mateName={
+                      (endReason ?? 'mate') === 'mate'
+                        ? xiangqiMateName(board, sideForPlayer(redPlayer, winner))
+                        : ''
+                    }
+                  />
+                ) : (
+                  <div className="game-gomoku-settle is-draw" role="status">
+                    <p className="game-gomoku-settle-eyebrow">本局落幕</p>
+                    <p className="game-gomoku-settle-title">和棋</p>
+                    <p className="game-gomoku-settle-hint">
+                      双方连续 {XIANGQI_QUIET_DRAW} 步未吃子，判和
+                    </p>
+                  </div>
+                )}
                 <RematchConsentBar
                   ask={rematch.ask}
                   spectating={spectating}
