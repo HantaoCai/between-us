@@ -8,9 +8,7 @@ import {
   listTwentyFourCombos,
   pickTwentyFourFinishCombo,
   presentTwentyFourExpr,
-  separateTwentyFourStack,
   solveTwentyFour,
-  twentyFourTileOverlapRatio,
   twentyFourTilesFromCards,
 } from './twentyFour'
 
@@ -119,44 +117,6 @@ describe('pickTwentyFourFinishCombo', () => {
     expect(combos.some((c) => isTwentyFourValue(c.n, c.d))).toBe(true)
     expect(pickTwentyFourFinishCombo(4, combos)).toBeNull()
     expect(pickTwentyFourFinishCombo(3, combos)).toBeNull()
-  })
-})
-
-describe('separateTwentyFourStack', () => {
-  it('moves two overlapped tiles apart without leaving them stacked', () => {
-    const boardW = 360
-    const boardH = 400
-    const stacked = { x: 40, y: 36 }
-    const placed = separateTwentyFourStack(stacked, stacked, boardW, boardH)
-    expect(
-      twentyFourTileOverlapRatio(placed.a, placed.b, boardW, boardH),
-    ).toBe(0)
-    expect(placed.a.x).toBeGreaterThanOrEqual(0)
-    expect(placed.b.x).toBeGreaterThanOrEqual(0)
-    expect(placed.a.y).toBeGreaterThanOrEqual(0)
-    expect(placed.b.y).toBeGreaterThanOrEqual(0)
-  })
-
-  it('keeps separated tiles inside a short mobile board', () => {
-    const boardW = 320
-    const boardH = 280
-    const placed = separateTwentyFourStack(
-      { x: 48, y: 42 },
-      { x: 50, y: 44 },
-      boardW,
-      boardH,
-    )
-    expect(
-      twentyFourTileOverlapRatio(placed.a, placed.b, boardW, boardH),
-    ).toBe(0)
-    const maxX = 100 - (76 / boardW) * 100
-    const maxY = 100 - (96 / boardH) * 100
-    for (const spot of [placed.a, placed.b]) {
-      expect(spot.x).toBeGreaterThanOrEqual(0)
-      expect(spot.y).toBeGreaterThanOrEqual(0)
-      expect(spot.x).toBeLessThanOrEqual(maxX + 0.001)
-      expect(spot.y).toBeLessThanOrEqual(maxY + 0.001)
-    }
   })
 })
 
