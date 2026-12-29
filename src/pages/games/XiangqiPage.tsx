@@ -98,16 +98,7 @@ const RULE =
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-jiang2'
-const RECORD_KEY = 'between-us:xiangqi-record'
 const ADVICE_KEY = 'between-us:xiangqi-advice'
-
-function readShowRecord(): boolean {
-  try {
-    return localStorage.getItem(RECORD_KEY) === '1'
-  } catch {
-    return false
-  }
-}
 
 function readAdviceOn(): boolean {
   try {
@@ -242,7 +233,6 @@ export function XiangqiPage() {
   const [lastNote, setLastNote] = useState('')
   const [history, setHistory] = useState<XiangqiPlayed[]>([])
   const moveCount = history.length
-  const [showRecord, setShowRecord] = useState(readShowRecord)
   const [adviceOn, setAdviceOn] = useState(readAdviceOn)
   const [sandboxAdviceOn, setSandboxAdviceOn] = useState(false)
   const [opening, setOpening] = useState(() => xiangqiOpeningForSide(readXiangqiOpening(), readXiangqiSoloSide()))
@@ -1596,22 +1586,10 @@ export function XiangqiPage() {
     return analyzeTargets(shown, shownMover, shownSelected)
   }, [shownSelected, playable, shown, shownMover])
 
-  // 沙盘里棋谱就是推演路线，始终摆出来
-  const recordShown = showRecord || !!sandbox
   const record = useMemo(
-    () => (recordShown ? xiangqiRecord(shown, shownHistory) : []),
-    [recordShown, shown, shownHistory],
+    () => xiangqiRecord(shown, shownHistory),
+    [shown, shownHistory],
   )
-
-  function toggleRecord() {
-    const next = !showRecord
-    setShowRecord(next)
-    try {
-      localStorage.setItem(RECORD_KEY, next ? '1' : '0')
-    } catch {
-      /* ignore */
-    }
-  }
 
   const inSandbox = !!sandbox
   const threats = useMemo(() => {
@@ -1728,7 +1706,7 @@ export function XiangqiPage() {
       ) : null}
 
       {inMatch ? (
-        <div className={`game-gomoku-screen${recordShown ? ' is-xq-record' : ''}${sandbox ? ' is-xq-sandbox' : ''}`}>
+        <div className={`game-gomoku-screen is-xq-record${sandbox ? ' is-xq-sandbox' : ''}`}>
           {spectating ? (
             <div className="mb-2">
               <SpectatorBanner />
@@ -1941,9 +1919,9 @@ export function XiangqiPage() {
               onPick={pickSandboxStart}
               onTab={(picking) => setSandbox({ ...sandbox, picking })}
             />
-          ) : showRecord ? (
+          ) : (
             <XiangqiRecord rows={record} />
-          ) : null}
+          )}
 
           <div className="game-gomoku-foot game-xq-foot">
             {sandbox ? (
@@ -1984,16 +1962,6 @@ export function XiangqiPage() {
             ) : (
               <div className="game-gomoku-toolbar">
                 <div className="game-xq-tools">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={showRecord}
-                    className="game-xq-record-toggle"
-                    onClick={toggleRecord}
-                  >
-                    <span className="game-xq-switch" aria-hidden />
-                    棋谱
-                  </button>
                   {adviceOn && phase === 'play' && !spectating ? (
                     <button
                       type="button"
