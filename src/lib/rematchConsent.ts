@@ -88,6 +88,14 @@ export function createRematchConsentCore(opts: {
     return true
   }
 
+  function resendAsk(): boolean {
+    if (opts.isSpectator?.()) return false
+    if (ask !== 'waiting') return false
+    if (opts.isConnected && !opts.isConnected()) return false
+    opts.send({ type: 'restart-ask', seq })
+    return true
+  }
+
   function accept(): boolean {
     if (ask !== 'decide') return false
     opts.send({ type: 'restart-ok', seq })
@@ -107,7 +115,17 @@ export function createRematchConsentCore(opts: {
     const spectating = !!opts.isSpectator?.()
 
     if (raw.type === 'restart-ask') {
-      if (!Number.isInteger(raw.seq) || raw.seq <= seq) return 'ignored'
+      if (!Number.isInteger(raw.seq) || raw.seq <= appliedSeq) return 'ignored'
+      if (raw.seq < seq) return 'ignored'
+      if (raw.seq === seq) {
+        if (spectating) return 'ignored'
+        if (ask === 'waiting') {
+          opts.send({ type: 'restart-ok', seq: raw.seq })
+          applyAgreed()
+          return 'agreed'
+        }
+        return 'ignored'
+      }
       seq = raw.seq
       if (spectating) return 'spectator-ask'
       if (ask === 'waiting') {
@@ -153,6 +171,7 @@ export function createRematchConsentCore(opts: {
     getSeq,
     isCurrentRoundSeq,
     askRestart,
+    resendAsk,
     accept,
     reject,
     clearAsk,
@@ -199,6 +218,7 @@ export function useRematchConsent(opts: {
   const core = coreRef.current
 
   const askRestart = useCallback(() => core.askRestart(), [core])
+  const resendAsk = useCallback(() => core.resendAsk(), [core])
   const accept = useCallback(() => core.accept(), [core])
   const reject = useCallback(() => core.reject(), [core])
   const clearAsk = useCallback(() => core.clearAsk(), [core])
@@ -218,6 +238,7 @@ export function useRematchConsent(opts: {
     getSeq,
     isCurrentRoundSeq,
     askRestart,
+    resendAsk,
     accept,
     reject,
     clearAsk,

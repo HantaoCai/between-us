@@ -4607,23 +4607,83 @@ a.game-lobby-ghost {
   color: #9c3b2a;
 }
 
-/* 对局中向上浮出，矮屏也不被截断 */
+/* 对局中向上浮出，紧凑排布一屏展示全，不滚动、不重叠 */
 .game-xq-opening.is-popover {
   position: absolute;
   inset-inline: 0;
   bottom: 100%;
   z-index: 20;
-  margin: 0 0 0.3rem;
+  margin: 0 0 0.25rem;
+  padding: 0.48rem 0.6rem 0.52rem;
   background: #f7f1e3;
   box-shadow: 0 10px 28px rgba(70, 50, 25, 0.22);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+}
+
+.game-xq-opening.is-popover .game-xq-opening-hint {
+  margin: 0.42rem 0 0.2rem;
+  font-size: 0.74rem;
+  line-height: 1.2;
+}
+
+.game-xq-opening.is-popover > .game-xq-opening-hint:first-child,
+.game-xq-opening.is-popover .game-xq-sub-hint {
+  margin-top: 0;
+}
+
+.game-xq-opening.is-popover .game-xq-side-list,
+.game-xq-opening.is-popover .game-xq-level-list {
+  gap: 0.3rem;
+  margin-bottom: 0;
+}
+
+.game-xq-opening.is-popover .game-xq-side-list .game-xq-opening-item,
+.game-xq-opening.is-popover .game-xq-level-list .game-xq-opening-item {
+  border-color: rgba(92, 70, 44, 0.14);
+  background: rgba(255, 250, 240, 0.45);
+}
+
+.game-xq-opening.is-popover .game-xq-side-list .game-xq-opening-item[aria-pressed='true'],
+.game-xq-opening.is-popover .game-xq-level-list .game-xq-opening-item[aria-pressed='true'] {
+  border-color: rgba(156, 59, 42, 0.5);
+  background: rgba(156, 59, 42, 0.08);
+}
+
+.game-xq-opening.is-popover .game-xq-opening-list {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.2rem;
+}
+
+.game-xq-opening.is-popover .game-xq-opening-item {
+  gap: 0.05rem;
+  padding: 0.2rem 0.15rem;
+  font-size: 0.85rem;
+  line-height: 1.15;
+}
+
+.game-xq-opening.is-popover .game-xq-opening-item small {
+  font-size: 0.65rem;
+  line-height: 1.15;
+}
+
+.game-xq-opening.is-popover .game-xq-opening-group {
+  padding: 0.28rem 0.32rem;
+}
+
+.game-xq-opening.is-popover .game-xq-opening-group > div + div {
+  margin-top: 0.24rem;
+  padding-top: 0.24rem;
+}
+
+.game-xq-opening.is-popover .game-xq-sub-hint {
+  margin-bottom: 0.16rem;
+  font-size: 0.72rem;
 }
 
 .game-xq-opening.is-popover .game-xq-setup-start {
-  position: sticky;
-  bottom: 0;
-  box-shadow: 0 -0.4rem 0 0 #f7f1e3;
+  margin-top: 0.4rem;
+  padding-block: 0.42rem;
+  min-height: 0;
+  font-size: 0.88rem;
 }
 
 @media (max-width: 480px) {
@@ -5696,29 +5756,59 @@ a.game-lobby-ghost {
 
 .guess-consent {
   display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.55rem 0.6rem;
-  border-radius: 0.7rem;
-  background: color-mix(in srgb, var(--sand) 18%, white);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sand) 35%, transparent);
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0.6rem 0.75rem 0.6rem 1.05rem;
+  border: 1px solid rgba(92, 70, 44, 0.16);
+  border-radius: 999px;
+  background: color-mix(in srgb, #fbf6ec 94%, white);
+  box-shadow: 0 6px 18px rgba(70, 50, 25, 0.1);
 }
 
 .guess-consent > p {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0.04em;
   color: var(--ink);
-  text-align: center;
+  white-space: nowrap;
 }
 
 .guess-consent-actions {
   display: flex;
+  align-items: center;
   gap: 0.45rem;
 }
 
 .guess-consent-actions .game-btn {
   min-height: 2.2rem;
-  font-size: 0.82rem;
+  padding: 0.4rem 1.15rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+@media (max-width: 420px) {
+  .guess-consent {
+    flex-direction: column;
+    width: 100%;
+    padding: 0.75rem 0.85rem;
+    border-radius: 1rem;
+    gap: 0.6rem;
+  }
+
+  .guess-consent-actions {
+    width: 100%;
+  }
+
+  .guess-consent-actions .game-btn {
+    flex: 1;
+  }
 }
 
 .guess-workbench {

@@ -81,17 +81,48 @@ describe('createRematchConsentCore', () => {
     expect(onAgreed).toHaveBeenCalledTimes(1)
   })
 
-  it('stale ask seq ignored; isCurrentRoundSeq after rematch', () => {
+  it('incoming same-seq ask while waiting auto-agrees; stale ask ignored after applied', () => {
+    const sent: unknown[] = []
+    const onAgreed = vi.fn()
+    const core = createRematchConsentCore({
+      send: (m) => sent.push(m),
+      onAgreed,
+    })
+    core.askRestart()
+    expect(core.handleWire({ type: 'restart-ask', seq: 1 })).toBe('agreed')
+    expect(sent.at(-1)).toEqual({ type: 'restart-ok', seq: 1 })
+    expect(onAgreed).toHaveBeenCalledTimes(1)
+    expect(core.handleWire({ type: 'restart-ask', seq: 1 })).toBe('ignored')
+    expect(core.handleWire({ type: 'restart-ok', seq: 1 })).toBe('ignored')
+    expect(onAgreed).toHaveBeenCalledTimes(1)
+    expect(core.isCurrentRoundSeq(1)).toBe(true)
+    expect(core.isCurrentRoundSeq(undefined)).toBe(false)
+    expect(core.isCurrentRoundSeq(0)).toBe(false)
+  })
+
+  it('resendAsk re-sends current seq only when waiting', () => {
+    const sent: unknown[] = []
+    const core = createRematchConsentCore({
+      send: (m) => sent.push(m),
+      onAgreed: () => {},
+    })
+    expect(core.resendAsk()).toBe(false)
+    core.askRestart()
+    expect(core.resendAsk()).toBe(true)
+    expect(sent).toEqual([
+      { type: 'restart-ask', seq: 1 },
+      { type: 'restart-ask', seq: 1 },
+    ])
+  })
+
+  it('duplicate same-seq ask while decide is ignored', () => {
     const core = createRematchConsentCore({
       send: () => {},
       onAgreed: () => {},
     })
-    core.askRestart()
+    expect(core.handleWire({ type: 'restart-ask', seq: 1 })).toBe('decide')
     expect(core.handleWire({ type: 'restart-ask', seq: 1 })).toBe('ignored')
-    core.handleWire({ type: 'restart-ok', seq: 1 })
-    expect(core.isCurrentRoundSeq(1)).toBe(true)
-    expect(core.isCurrentRoundSeq(undefined)).toBe(false)
-    expect(core.isCurrentRoundSeq(0)).toBe(false)
+    expect(core.getAsk()).toBe('decide')
   })
 
   it('blocks ask when disconnected', () => {

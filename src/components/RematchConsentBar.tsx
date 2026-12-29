@@ -45,14 +45,14 @@ export function RematchConsentBar({
         <div className="guess-consent-actions">
           <button
             type="button"
-            className="game-btn game-btn-leaf flex-1"
+            className="game-btn game-btn-leaf"
             onClick={onAccept}
           >
             同意
           </button>
           <button
             type="button"
-            className="game-btn game-btn-ghost flex-1"
+            className="game-btn game-btn-ghost"
             onClick={onReject}
           >
             拒绝

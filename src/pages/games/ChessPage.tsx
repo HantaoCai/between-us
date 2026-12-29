@@ -956,6 +956,7 @@ export function ChessPage() {
         askPeerSync()
       }
       sessionRef.current?.sendReliable({ type: 'ready' })
+      rematch.resendAsk()
       return
     }
     if (msg.type === 'ready') {
@@ -1962,7 +1963,7 @@ export function ChessPage() {
             ) : (
               <div className="game-gomoku-toolbar">
                 <div className="game-xq-tools">
-                  {adviceOn && phase === 'play' && !spectating ? (
+                  {adviceOn && phase === 'play' && !spectating && !(solo && openingOpen) ? (
                     <button
                       type="button"
                       className="game-xq-record-toggle game-xq-advice-toggle"
@@ -1984,7 +1985,7 @@ export function ChessPage() {
                     </button>
                   ) : null}
                 </div>
-                {phase === 'play' || (solo && phase === 'done' && !spectating) ? (
+                {!(solo && openingOpen) && (phase === 'play' || (solo && phase === 'done' && !spectating)) ? (
                   <div className="game-gomoku-actions">
                     <button
                       type="button"
@@ -2064,7 +2065,6 @@ export function ChessPage() {
                 {winner ? (
                   <ChessSettle
                     iWon={winner === who}
-                    winnerName={aboutLabel(winner)}
                     loserName={aboutLabel(otherAbout(winner))}
                     winnerSide={sideForPlayer(redPlayer, winner)}
                     endReason={endReason ?? 'mate'}
@@ -2550,17 +2550,6 @@ function ChessRestartSetup({
   )
 }
 
-// 浮层高度限制在按钮上方的可用空间，放不下时内部滚动
-function fitOpeningPopover(el: HTMLDivElement | null) {
-  if (!el) return
-  const fit = () => {
-    el.style.maxHeight = `${Math.max(160, el.getBoundingClientRect().bottom - 8)}px`
-  }
-  fit()
-  window.addEventListener('resize', fit)
-  return () => window.removeEventListener('resize', fit)
-}
-
 function ChessSetup({
   opening,
   side,
@@ -2598,7 +2587,7 @@ function ChessSetup({
   const classic = CHESS_OPENINGS.filter((o) => !o.trick)
   const tricks = CHESS_OPENINGS.filter((o) => o.trick && chessTrickPlayerSide(o.id) === side)
   return (
-    <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`} ref={onStart ? fitOpeningPopover : undefined}>
+    <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`}>
       <p className="game-xq-opening-hint" id="xq-side">
         我方先后手
       </p>
@@ -2667,14 +2656,12 @@ function ChessSetup({
 
 function ChessSettle({
   iWon,
-  winnerName,
   loserName,
   winnerSide,
   endReason,
   mateName,
 }: {
   iWon: boolean
-  winnerName: string
   loserName: string
   winnerSide: ChessSide
   endReason: EndReason
@@ -2692,20 +2679,12 @@ function ChessSettle({
           ? '困毙'
           : mateName
   const hint = foul
-    ? iWon
-      ? `${loserName}不变着，这盘归你`
-      : `你一直不变着，${winnerName}获胜`
+    ? `${side}胜，${loserName}不变着`
     : endReason === 'resign'
-        ? iWon
-          ? `${loserName}认输，这盘归你`
-          : `你认输了，${winnerName}获胜`
+        ? `${side}胜，${loserName}认输`
         : endReason === 'stalemate'
-          ? iWon
-            ? `${side}困毙对方，这盘归你`
-            : `${winnerName}的${side}困毙了你`
-          : iWon
-            ? `${side}将死对方，这盘归你`
-            : `${winnerName}的${side}将死了你`
+          ? `${side}胜，困毙对方`
+          : `${side}胜，将死对方`
 
   return (
     <div
@@ -2714,7 +2693,7 @@ function ChessSettle({
     >
       <p className="game-gomoku-settle-eyebrow">{iWon ? '本局告捷' : '本局落幕'}</p>
       <p className="game-gomoku-settle-title">{title}</p>
-      <p className="game-gomoku-settle-hint">{hint}</p>
+      {hint ? <p className="game-gomoku-settle-hint">{hint}</p> : null}
     </div>
   )
 }
