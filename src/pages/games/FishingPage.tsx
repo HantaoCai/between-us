@@ -95,6 +95,7 @@ function emptyState(): FishingState {
     first: 'me',
     winner: null,
     draw: false,
+    resignedBy: null,
     last: null,
   }
 }
@@ -124,6 +125,7 @@ function readState(raw: {
   first?: unknown
   winner?: unknown
   draw?: unknown
+  resignedBy?: unknown
   last?: unknown
 }): FishingState | null {
   if (!isFishingCardList(raw.deck) || !isFishingCardList(raw.table)) return null
@@ -136,6 +138,7 @@ function readState(raw: {
   if (!isAbout(raw.turn) || !isAbout(raw.first)) return null
   if (raw.winner != null && !isAbout(raw.winner)) return null
   if (typeof raw.draw !== 'boolean') return null
+  if (raw.resignedBy != null && !isAbout(raw.resignedBy)) return null
   const last = raw.last == null ? null : readLast(raw.last)
   if (raw.last != null && !last) return null
   return {
@@ -147,6 +150,7 @@ function readState(raw: {
     first: raw.first,
     winner: raw.winner ?? null,
     draw: raw.draw,
+    resignedBy: raw.resignedBy ?? null,
     last,
   }
 }
@@ -351,7 +355,7 @@ export function FishingPage() {
   function restoreSave(saved: SavedFishing) {
     seqRef.current = saved.seq
     firstRef.current = saved.first
-    applyGame(saved)
+    applyGame({ ...saved, resignedBy: saved.resignedBy ?? null })
     playLockRef.current = false
     setPicked([])
     setTablePick(null)
@@ -958,7 +962,7 @@ export function FishingPage() {
 
   return (
     <GameShell
-      title="钓鱼"
+      title="扑克钓鱼"
       blurb={RULE}
       compact={inMatch}
       dense={inMatch}
@@ -1048,11 +1052,7 @@ export function FishingPage() {
           <div className="fish-status">
             <p className="text-sm text-[var(--ink)]">
               {phase === 'done'
-                ? game.draw
-                  ? '平局'
-                  : game.winner
-                    ? `${aboutLabel(game.winner)}赢了`
-                    : '对局结束'
+                ? '对局结束'
                 : spectating
                   ? `轮到${aboutLabel(game.turn)}`
                   : mine
@@ -1166,13 +1166,18 @@ export function FishingPage() {
 
           {phase === 'done' ? (
             <div className="game-gomoku-end">
-              <p className="fish-done">
-                {game.draw
-                  ? `双方都是 ${myScore} 分`
-                  : game.winner === who
-                    ? `你 ${myScore} 分，${peerName} ${oppScore} 分`
-                    : `${peerName} ${oppScore} 分，你 ${myScore} 分`}
-              </p>
+              <FishingSettle
+                spectating={spectating}
+                draw={game.draw}
+                winner={game.winner}
+                resignedBy={game.resignedBy}
+                who={who}
+                peerName={peerName}
+                myScore={myScore}
+                peerScore={oppScore}
+                herScore={herScore}
+                meScore={meScore}
+              />
               <RematchConsentBar
                 ask={rematch.ask}
                 spectating={spectating}
@@ -1193,5 +1198,79 @@ export function FishingPage() {
         </div>
       ) : null}
     </GameShell>
+  )
+}
+
+function FishingSettle({
+  spectating,
+  draw,
+  winner,
+  resignedBy,
+  who,
+  peerName,
+  myScore,
+  peerScore,
+  herScore,
+  meScore,
+}: {
+  spectating: boolean
+  draw: boolean
+  winner: NoteAbout | null
+  resignedBy: NoteAbout | null
+  who: NoteAbout
+  peerName: string
+  myScore: number
+  peerScore: number
+  herScore: number
+  meScore: number
+}) {
+  const iWon = !draw && winner === who
+  const byResign = !!resignedBy
+  const outcome = draw ? 'draw' : spectating || iWon ? 'win' : 'lose'
+  const eyebrow = spectating
+    ? '本局结束'
+    : draw
+      ? '本局平分'
+      : iWon
+        ? '本局告捷'
+        : '本局落幕'
+  const title = spectating
+    ? draw
+      ? '两篓齐平'
+      : winner
+        ? `${aboutLabel(winner)}赢了`
+        : '对局结束'
+    : draw
+      ? '两篓齐平'
+      : byResign
+        ? iWon
+          ? '对手认输'
+          : '中盘认输'
+        : iWon
+          ? '满篓而归'
+          : '这篓归对方'
+  const scoreLine = spectating
+    ? `${aboutLabel('her')} ${herScore} 分 · ${aboutLabel('me')} ${meScore} 分`
+    : `你 ${myScore} 分 · ${peerName} ${peerScore} 分`
+  const hint = spectating
+    ? byResign && resignedBy
+      ? `${aboutLabel(resignedBy)}认输 · ${scoreLine}`
+      : scoreLine
+    : draw
+      ? `两边都是 ${myScore} 分，下局再分高下`
+      : byResign
+        ? iWon
+          ? `${peerName}认输，这局归你`
+          : `你认输了，${peerName}获胜`
+        : iWon
+          ? `${scoreLine}，这篓归你`
+          : `${scoreLine}，下局再把鱼钓回来`
+
+  return (
+    <div className={`game-gomoku-settle is-${outcome}`} role="status">
+      <p className="game-gomoku-settle-eyebrow">{eyebrow}</p>
+      <p className="game-gomoku-settle-title">{title}</p>
+      <p className="game-gomoku-settle-hint">{hint}</p>
+    </div>
   )
 }

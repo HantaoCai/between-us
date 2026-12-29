@@ -3371,6 +3371,10 @@ a.game-lobby-ghost {
   color: var(--cork-ink);
 }
 
+.game-gomoku-settle.is-draw .game-gomoku-settle-title {
+  color: var(--ink);
+}
+
 .game-gomoku-settle-hint {
   margin: 0.25rem 0 0;
   font-size: 0.75rem;

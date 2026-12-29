@@ -138,7 +138,7 @@ export type SavedXiangqi = {
   firstRed: NoteAbout
 }
 
-/** 钓鱼：回大厅 / 刷新后接着同一局（含终局） */
+/** 扑克钓鱼：回大厅 / 刷新后接着同一局（含终局） */
 export type SavedFishing = {
   seq: number
   deck: FishingCard[]
@@ -149,6 +149,7 @@ export type SavedFishing = {
   first: NoteAbout
   winner: NoteAbout | null
   draw: boolean
+  resignedBy?: NoteAbout | null
   last: FishingLast | null
 }
 
@@ -417,6 +418,7 @@ export function isSavedFishing(value: unknown): value is SavedFishing {
   if (!isAbout(g.turn) || !isAbout(g.first)) return false
   if (g.winner != null && !isAbout(g.winner)) return false
   if (typeof g.draw !== 'boolean') return false
+  if (g.resignedBy != null && !isAbout(g.resignedBy)) return false
   return isSavedFishingLast(g.last)
 }
 

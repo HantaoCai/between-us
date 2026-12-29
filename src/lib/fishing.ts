@@ -51,6 +51,7 @@ export type FishingState = {
   first: NoteAbout
   winner: NoteAbout | null
   draw: boolean
+  resignedBy: NoteAbout | null
   last: FishingLast | null
 }
 
@@ -172,6 +173,7 @@ export function cloneFishingState(state: FishingState): FishingState {
     first: state.first,
     winner: state.winner,
     draw: state.draw,
+    resignedBy: state.resignedBy ?? null,
     last: state.last
       ? state.last.kind === 'catch'
         ? {
@@ -259,6 +261,7 @@ export function dealFishing(
     first,
     winner: null,
     draw: false,
+    resignedBy: null,
     last: null,
   }
 }
@@ -370,6 +373,7 @@ export function applyFishingResign(
   const next = cloneFishingState(state)
   next.winner = otherAbout(who)
   next.draw = false
+  next.resignedBy = who
   return next
 }
 

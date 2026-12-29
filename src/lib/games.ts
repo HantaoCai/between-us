@@ -76,7 +76,7 @@ export const games: GameInfo[] = [
   },
   {
     id: 'fishing',
-    title: '钓鱼',
+    title: '扑克钓鱼',
     blurb: '手牌加桌面一张凑成 14 就能钓走，按花色计分。',
     path: '/games/fishing',
     tag: '棋牌',

@@ -40,6 +40,7 @@ function readState(raw: Record<string, unknown>, seq: number): FishingState | nu
     first: raw.first,
     winner: raw.winner ?? null,
     draw: raw.draw,
+    resignedBy: isAbout(raw.resignedBy) ? raw.resignedBy : null,
     last: (raw.last as FishingLast | null) ?? null,
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   applyFishingCatch,
   applyFishingDiscard,
+  applyFishingResign,
   canFishingCatch,
   dealFishing,
   fishingFreshDeck,
@@ -29,6 +30,7 @@ function stacked(partial: Partial<FishingState> & Pick<FishingState, 'hands' | '
     first: partial.first ?? 'me',
     winner: null,
     draw: false,
+    resignedBy: null,
     last: null,
   }
 }
@@ -148,6 +150,7 @@ describe('endgame', () => {
     expect(next).toBeTruthy()
     expect(next!.hands.me).toHaveLength(0)
     expect(next!.winner).toBe('me')
+    expect(next!.resignedBy).toBeNull()
     expect(fishingScore(next!.caught.me)).toBe(4 + 3 + 1)
   })
 
@@ -160,6 +163,16 @@ describe('endgame', () => {
     expect(next!.turn).toBe('her')
     const afterHer = applyFishingDiscard(next!, 'her', card('9', '♦'))
     expect(afterHer!.turn).toBe('her')
+  })
+
+  it('records who resigned', () => {
+    const state = stacked({
+      hands: { me: [card('4', '♣')], her: [card('9', '♦')] },
+      table: [card('K', '♠')],
+    })
+    const next = applyFishingResign(state, 'me')
+    expect(next!.winner).toBe('her')
+    expect(next!.resignedBy).toBe('me')
   })
 })
 
