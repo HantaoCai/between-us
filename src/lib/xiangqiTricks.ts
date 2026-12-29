@@ -304,7 +304,7 @@ export function xiangqiTrickBias(board: XiangqiBoard, side: XiangqiSide, id: str
         if (kind === 'r' && fwd === 8 && from < 8) score += 90
         if (kind === 'r' && fwd > from && fwd >= 4) score += 35
         if (kind === 'r' && fwd === 1 && from === 0) score += 40
-        if (kind === 'r' && fwd < from && !victim) score -= 40
+        if ((kind === 'r' || kind === 'c') && fwd < from && !victim) score -= id !== 'ironChariot' && balance < 0 ? 80 : 40
         break
       case 'daredevil':
         // 巡河炮闪开，让身后的车亮出来
@@ -396,5 +396,62 @@ export function xiangqiTrickFollow(
     }
   }
   options.sort((a, b) => b.score - a.score)
-  return options[0]?.move ?? null
+  if (options[0]) return options[0].move
+  return bait === 4 && enemyLost ? attackAfterSacrifice(board, side, id, mine) : null
+}
+
+// 起手在右半边的红方视角 [棋子, 起点行, 起点列, 目标行, 目标列]
+type Aim = [XiangqiKind, number, number, number, number]
+
+/** 弃子之后原谱走不下去时，依次尝试的进攻着法 */
+const AIMS: Record<string, Aim[]> = {
+  horseSacrifice: [
+    ['c', 7, 1, 2, 1],
+    ['r', 8, 0, 8, 3],
+    ['r', 8, 3, 2, 3],
+    ['c', 7, 1, 1, 1],
+    ['r', 1, 3, 1, 6],
+    ['c', 7, 4, 3, 4],
+  ],
+  ironChariot: [
+    ['r', 8, 8, 8, 7],
+    ['c', 7, 1, 5, 1],
+    ['r', 9, 0, 8, 0],
+    ['c', 7, 4, 3, 4],
+    ['c', 5, 1, 5, 4],
+    ['r', 9, 7, 1, 7],
+    ['r', 8, 7, 1, 7],
+  ],
+  doubleChariot: [
+    ['r', 8, 0, 8, 3],
+    ['r', 8, 8, 8, 5],
+    ['r', 8, 5, 1, 5],
+    ['c', 7, 1, 2, 1],
+    ['c', 7, 7, 1, 7],
+    ['r', 8, 3, 1, 3],
+  ],
+  daredevil: [
+    ['r', 9, 0, 7, 0],
+    ['n', 9, 7, 7, 6],
+    ['r', 9, 8, 9, 7],
+    ['c', 5, 7, 5, 0],
+    ['r', 9, 7, 1, 7],
+  ],
+}
+
+function attackAfterSacrifice(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  id: string,
+  mine: readonly XiangqiPlayed[],
+): XiangqiMove | null {
+  const aims = AIMS[id]
+  if (!aims || side !== 'red' || mine.length > 12) return null
+  const mirror = mine[0]!.from % 9 < 4
+  for (const [kind, r1, c1, r2, c2] of aims) {
+    const move = turn({ from: r1 * 9 + c1, to: r2 * 9 + c2 }, mirror)
+    if (board[move.from] !== `r${kind}` || mine.some((m) => same(m, move))) continue
+    if (canMove(board, side, move) && moveTradeLoss(board, side, move) === 0) return move
+  }
+  return null
 }

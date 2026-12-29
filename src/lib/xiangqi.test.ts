@@ -629,6 +629,15 @@ describe('xiangqi trick lines', () => {
     expect(formatMove(board, pickXiangqiMove(board, 'red', next)!)).toBe('俥九进一')
   })
 
+  it('keeps attacking after the horse is taken even when the original reply is unsafe', () => {
+    const steps = parseTrickLine('炮二平五 炮8平5 马二进三 马8进7 车一进一 车9平8 车一平六 马2进3 车六进七 车8进4 车九进一 炮2进7')
+    const history = steps.map(({ board, move }) => playMove(board, move)!.played)
+    const last = steps[steps.length - 1]!
+    const board = applyMove(last.board, last.move)
+    const plan = xiangqiOpeningPlan(board, 'red', history, chooseXiangqiOpening('horseSacrifice', 'red', history))
+    expect(formatMove(board, pickXiangqiMove(board, 'red', plan)!)).toBe('俥九平六')
+  })
+
   it('still builds the opening shape when the lure is ignored', () => {
     let board = initialXiangqiBoard()
     const history: XiangqiPlayed[] = []
