@@ -12,7 +12,7 @@ import {
   type XiangqiPlayed,
   type XiangqiSide,
 } from './xiangqi'
-import { xiangqiTrickActive, xiangqiTrickBias, xiangqiTrickMove } from './xiangqiTricks'
+import { XIANGQI_TRICK_LINES, xiangqiTrickActive, xiangqiTrickBias, xiangqiTrickMove } from './xiangqiTricks'
 
 /** 红方视角的 [起点行, 起点列, 终点行, 终点列, 棋子] */
 type PlanMove = [number, number, number, number, XiangqiKind]
@@ -172,6 +172,19 @@ export function isXiangqiTrick(id: string): boolean {
 
 export type XiangqiOpeningId = string
 
+/** 玩家要执哪一方，电脑才能按原谱走出这套飞刀 */
+export function xiangqiTrickPlayerSide(id: string): XiangqiSide | null {
+  const owner = isXiangqiTrick(id) ? XIANGQI_TRICK_LINES[id]?.[0]?.owner : undefined
+  if (!owner) return null
+  return owner === 'red' ? 'black' : 'red'
+}
+
+/** 先后手对不上的飞刀退回随机 */
+export function xiangqiOpeningForSide(id: XiangqiOpeningId, playerSide: XiangqiSide): XiangqiOpeningId {
+  const need = xiangqiTrickPlayerSide(id)
+  return need && need !== playerSide ? 'random' : id
+}
+
 export type XiangqiOpeningChoice = { id: string; mirror: boolean }
 
 const STORAGE_KEY = 'between-us:xiangqi-opening'
@@ -261,16 +274,6 @@ export function chooseXiangqiOpening(
       const [r1, c1] = chosen.plan[0]!
       return { id: pref, mirror: place(r1, c1, side, true) % 9 === first.from % 9 }
     }
-    // 后手走先手的飞刀时，对方若抢先动了这一侧的炮或马，就换到另一侧
-    if (['ironChariot', 'doubleChariot', 'daredevil'].includes(pref) && first && pieceSide(first.piece) !== side) {
-      const col = first.from % 9
-      const kind = pieceKind(first.piece)
-      if ((kind === 'c' || kind === 'n') && (col === 1 || col === 7)) {
-        const [r1, c1] = chosen.plan[0]!
-        const mineCol = place(r1, c1, side, false) % 9
-        return { id: pref, mirror: mineCol < 4 === col < 4 }
-      }
-    }
     return { id: pref, mirror: false }
   }
   const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
@@ -308,8 +311,8 @@ export function xiangqiBookMove(
   if (!opening) return null
   const mine = history.filter((m) => pieceSide(m.piece) === side)
   if (opening.trick && mine.length > 0) {
-    const trick = xiangqiTrickMove(board, side, opening.id, history)
-    if (trick) return trick.move
+    const trick = xiangqiTrickMove(board, side, opening.id)
+    if (trick) return trick
   }
   if (mine.length >= BOOK_MOVES) return null
   if (!opening.trick && history.some((m) => m.captured)) return null
@@ -368,8 +371,8 @@ export function xiangqiOpeningPlan(
   const opening = XIANGQI_OPENINGS.find((o) => o.id === choice.id)
   if (!opening?.trick) return { book }
   if (book) {
-    // 原谱上的着法放手去走，改编或兜底的着法收紧一些
-    const exact = xiangqiTrickMove(board, side, opening.id)?.exact
+    // 原谱上的着法放手去走，兜底的着法收紧一些
+    const exact = !!xiangqiTrickMove(board, side, opening.id)
     return { book, bookSlack: exact ? 1200 : 600 }
   }
   const first = history.find((m) => pieceSide(m.piece) === side)

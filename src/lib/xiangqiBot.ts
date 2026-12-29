@@ -21,6 +21,7 @@ import { pickXiangqiMove } from './xiangqiAi'
 import {
   chooseXiangqiOpening,
   readXiangqiOpening,
+  xiangqiOpeningForSide,
   xiangqiOpeningPlan,
   type XiangqiOpeningChoice,
 } from './xiangqiOpening'
@@ -75,7 +76,7 @@ export function createXiangqiBotDriver(opts: {
   let opening: (XiangqiOpeningChoice & { seq: number; pref: string }) | null = null
 
   function bookMove(snap: BotState, side: XiangqiSide) {
-    const pref = readXiangqiOpening()
+    const pref = xiangqiOpeningForSide(readXiangqiOpening(), side === 'red' ? 'black' : 'red')
     if (!opening || opening.seq !== snap.seq || opening.pref !== pref) {
       const choice = chooseXiangqiOpening(pref, side, snap.history, opening?.id)
       opening = { ...choice, seq: snap.seq, pref }

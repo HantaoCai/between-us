@@ -4262,8 +4262,28 @@ a.game-lobby-ghost {
   color: var(--ink-soft);
 }
 
-.game-xq-opening-item:hover {
+.game-xq-opening-item:hover:not(:disabled) {
   background: rgba(122, 90, 50, 0.08);
+}
+
+.game-xq-opening-item:disabled {
+  cursor: not-allowed;
+}
+
+.game-xq-opening-item:disabled > span {
+  opacity: 0.38;
+}
+
+.game-xq-opening-item:disabled > small {
+  color: #9c3b2a;
+  opacity: 0.75;
+}
+
+.game-xq-trick-side-hint {
+  margin: -0.1rem 0 0.35rem;
+  padding-inline: 0.2rem;
+  font-size: 0.74rem;
+  color: var(--ink-soft);
 }
 
 .game-xq-opening-item[aria-pressed='true'] {
@@ -4281,7 +4301,32 @@ a.game-lobby-ghost {
   margin: 0 0 0.3rem;
   background: #f7f1e3;
   box-shadow: 0 10px 28px rgba(70, 50, 25, 0.22);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
+
+.game-xq-opening.is-popover .game-xq-setup-start {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 -0.4rem 0 0 #f7f1e3;
+}
+
+@media (max-width: 480px) {
+  .game-xq-opening-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.2rem;
+  }
+
+  .game-xq-opening-list.is-trick {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .game-xq-opening-item {
+    font-size: 0.88rem;
+    letter-spacing: 0;
+  }
+}
+
 
 .game-shell-body:has(.game-xq-opening:not(.is-popover)) {
   overflow-y: auto;

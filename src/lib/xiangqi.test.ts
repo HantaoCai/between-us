@@ -36,7 +36,9 @@ import {
   chooseXiangqiOpening,
   XIANGQI_OPENINGS,
   xiangqiBookMove,
+  xiangqiOpeningForSide,
   xiangqiOpeningPlan,
+  xiangqiTrickPlayerSide,
 } from './xiangqiOpening'
 import { parseTrickLine, XIANGQI_TRICK_LINES, xiangqiTrickBias, xiangqiTrickMove } from './xiangqiTricks'
 
@@ -588,17 +590,23 @@ describe('xiangqi trick lines', () => {
     let board = initialXiangqiBoard()
     const notes = parseTrickLine('车九进一 炮2进7')
     for (const { move } of notes) board = applyMove(board, move)
-    expect(formatMove(board, xiangqiTrickMove(board, 'red', 'ironChariot')!.move)).toBe('炮八平五')
+    expect(formatMove(board, xiangqiTrickMove(board, 'red', 'ironChariot')!)).toBe('炮八平五')
   })
 
-  it('carries a trick over to the opposite colour', () => {
-    const steps = parseTrickLine('兵七进一 车9进1 炮二进七')
-    const history = steps.map(({ board, move }) => playMove(board, move)!.played)
-    const last = steps[steps.length - 1]!
-    const board = applyMove(last.board, last.move)
-    const trick = xiangqiTrickMove(board, 'black', 'ironChariot', history)!
-    expect(trick.exact).toBe(false)
-    expect(formatMove(board, trick.move)).toBe('砲8平5')
+  it('only allows a trick on the side its original line needs', () => {
+    for (const o of XIANGQI_OPENINGS) {
+      const need = xiangqiTrickPlayerSide(o.id)
+      if (!o.trick) {
+        expect(need).toBeNull()
+        expect(xiangqiOpeningForSide(o.id, 'black')).toBe(o.id)
+        continue
+      }
+      const owner = XIANGQI_TRICK_LINES[o.id]![0]!.owner
+      expect(XIANGQI_TRICK_LINES[o.id]!.every((l) => l.owner === owner)).toBe(true)
+      expect(need).toBe(owner === 'red' ? 'black' : 'red')
+      expect(xiangqiOpeningForSide(o.id, need!)).toBe(o.id)
+      expect(xiangqiOpeningForSide(o.id, owner)).toBe('random')
+    }
   })
 
   it('stops the fallback plan when the lure is ignored', () => {

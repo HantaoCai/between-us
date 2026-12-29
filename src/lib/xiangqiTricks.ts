@@ -1,6 +1,5 @@
 import {
   applyMove,
-  canMove,
   formatMove,
   initialXiangqiBoard,
   isInCheck,
@@ -147,16 +146,12 @@ const SWAPPED: Oriented[] = [
   { mirror: true, swap: true },
 ]
 
-type BookEntry = XiangqiMove
-type NormLine = { owner: XiangqiSide; steps: Array<{ move: XiangqiMove; mine: boolean }> }
-type Book = { entries: Map<string, BookEntry>; lines: NormLine[] }
-const books = new Map<string, Book>()
+const books = new Map<string, Map<string, XiangqiMove>>()
 
-function trickBook(id: string): Book {
+function trickBook(id: string): Map<string, XiangqiMove> {
   const cached = books.get(id)
   if (cached) return cached
-  const entries = new Map<string, BookEntry>()
-  const lines: NormLine[] = []
+  const book = new Map<string, XiangqiMove>()
   for (const line of XIANGQI_TRICK_LINES[id] ?? []) {
     const steps = parseTrickLine(line.moves)
     const start = steps.find((s) => s.side === line.owner)!.move.from
@@ -164,66 +159,22 @@ function trickBook(id: string): Book {
     const swap = line.owner === 'black'
     const col = swap ? 8 - (start % 9) : start % 9
     const o = { mirror: col < 4, swap }
-    const norm = steps.map(({ board, move, side }) => {
-      const m = { from: orient(move.from, o), to: orient(move.to, o) }
-      const mine = side === line.owner
-      if (mine) {
-        const key = trickKey(board, o)
-        if (!entries.has(key)) entries.set(key, m)
-      }
-      return { move: m, mine }
-    })
-    lines.push({ owner: line.owner, steps: norm })
+    for (const { board, move, side } of steps) {
+      if (side !== line.owner) continue
+      const key = trickKey(board, o)
+      if (!book.has(key)) book.set(key, { from: orient(move.from, o), to: orient(move.to, o) })
+    }
   }
-  const book = { entries, lines }
   books.set(id, book)
   return book
 }
 
-const same = (a: XiangqiMove, b: XiangqiMove) => a.from === b.from && a.to === b.to
-
-/** 先后手和原谱相反时，容许对方多走或少走一手，照原谱思路继续 */
-function adaptedMove(lines: NormLine[], history: XiangqiMove[], firstByBot: boolean): XiangqiMove | null {
-  const mine = history.filter((_, i) => (i % 2 === 0) === firstByBot)
-  const theirs = history.filter((_, i) => (i % 2 === 0) !== firstByBot)
-  if (mine.length === 0) return null
-  for (const line of lines) {
-    const lineFirst = line.owner === 'red'
-    if (lineFirst === firstByBot) continue
-    const lineMine = line.steps.filter((s) => s.mine).map((s) => s.move)
-    const lineTheirs = line.steps.filter((s) => !s.mine).map((s) => s.move)
-    const next = lineMine[mine.length]
-    if (!next || !mine.every((m, i) => same(m, lineMine[i]!))) continue
-    // 对方多出的一手放在最前；少走的一手视为当前尚未出现
-    const replies = lineFirst ? theirs.slice(1) : theirs
-    if (replies.length === mine.length && replies.every((m, i) => lineTheirs[i] && same(m, lineTheirs[i]!))) {
-      return next
-    }
-  }
-  return null
-}
-
-/** 在变例树里找当前局面的下一手；左右镜像、红黑对调都能命中 */
-export function xiangqiTrickMove(
-  board: XiangqiBoard,
-  side: XiangqiSide,
-  id: string,
-  history?: readonly XiangqiPlayed[],
-): { move: XiangqiMove; exact: boolean } | null {
+/** 在变例树里找当前局面的下一手，左右镜像都能命中 */
+export function xiangqiTrickMove(board: XiangqiBoard, side: XiangqiSide, id: string): XiangqiMove | null {
   const book = trickBook(id)
   for (const o of side === 'red' ? ORIENTS : SWAPPED) {
-    const back = (m: XiangqiMove) => ({ from: orient(m.from, o), to: orient(m.to, o) })
-    const hit = book.entries.get(trickKey(board, o))
-    if (hit) return { move: back(hit), exact: true }
-  }
-  if (!history?.length) return null
-  const firstByBot = pieceSide(history[0]!.piece) === side
-  for (const o of side === 'red' ? ORIENTS : SWAPPED) {
-    const norm = history.map((m) => ({ from: orient(m.from, o), to: orient(m.to, o) }))
-    const hit = adaptedMove(book.lines, norm, firstByBot)
-    if (!hit) continue
-    const move = { from: orient(hit.from, o), to: orient(hit.to, o) }
-    if (canMove(board, side, move)) return { move, exact: false }
+    const hit = book.get(trickKey(board, o))
+    if (hit) return { from: orient(hit.from, o), to: orient(hit.to, o) }
   }
   return null
 }

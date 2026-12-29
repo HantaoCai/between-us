@@ -49,6 +49,8 @@ import {
   saveXiangqiOpening,
   saveXiangqiSoloSide,
   xiangqiOpeningFirst,
+  xiangqiOpeningForSide,
+  xiangqiTrickPlayerSide,
   XIANGQI_OPENINGS,
   xiangqiOpeningName,
   type XiangqiOpeningId,
@@ -204,7 +206,7 @@ export function XiangqiPage() {
   const [history, setHistory] = useState<XiangqiPlayed[]>([])
   const moveCount = history.length
   const [showRecord, setShowRecord] = useState(readShowRecord)
-  const [opening, setOpening] = useState(readXiangqiOpening)
+  const [opening, setOpening] = useState(() => xiangqiOpeningForSide(readXiangqiOpening(), readXiangqiSoloSide()))
   const [openingOpen, setOpeningOpen] = useState(false)
   const [soloSide, setSoloSide] = useState(readXiangqiSoloSide)
   const [selected, setSelected] = useState<number | null>(null)
@@ -1050,6 +1052,7 @@ export function XiangqiPage() {
     if (!sessionRef.current?.isHost || !peerWhoRef.current) return
     if (recoveringRef.current) return
     markRecovered()
+    if (solo) pickOpening(xiangqiOpeningForSide(opening, soloSide))
     const red = solo && soloSide === 'black' ? otherAbout(whoRef.current) : whoRef.current
     firstRedRef.current = red
     startMatch(red)
@@ -1063,6 +1066,8 @@ export function XiangqiPage() {
   function pickSoloSide(side: XiangqiSide) {
     saveXiangqiSoloSide(side)
     setSoloSide(side)
+    const allowed = xiangqiOpeningForSide(readXiangqiOpening(), side)
+    if (allowed !== opening) pickOpening(allowed)
   }
 
   function restartSolo(nextOpening: XiangqiOpeningId, nextSide: XiangqiSide) {
@@ -1240,7 +1245,13 @@ export function XiangqiPage() {
 
   rematchOnAgreedRef.current = () => {
     setError('')
-    const nextRed = otherAbout(firstRedRef.current)
+    // 飞刀布局固定了先后手，再来一局沿用原来的一方
+    const trickSide = solo ? xiangqiTrickPlayerSide(opening) : null
+    const nextRed = trickSide
+      ? trickSide === 'red'
+        ? whoRef.current
+        : otherAbout(whoRef.current)
+      : otherAbout(firstRedRef.current)
     firstRedRef.current = nextRed
     seqRef.current += 1
     resetBoardState(nextRed)
@@ -1642,7 +1653,7 @@ export function XiangqiPage() {
                     aria-expanded={openingOpen}
                     onClick={() => setOpeningOpen((open) => !open)}
                   >
-                    开局 · {xiangqiOpeningName(opening)}
+                    开局 · {xiangqiOpeningName(xiangqiOpeningForSide(opening, mySide))}
                   </button>
                 ) : null}
               </div>
@@ -1718,7 +1729,7 @@ export function XiangqiPage() {
                   onAsk={askRestart}
                   onAccept={() => rematch.accept()}
                   onReject={() => rematch.reject()}
-                  askLabel="申请再来一局 · 红黑互换"
+                  askLabel={solo && xiangqiTrickPlayerSide(opening) ? '再来一局 · 沿用飞刀布局' : '申请再来一局 · 红黑互换'}
                 />
               </div>
             ) : null}
@@ -1949,10 +1960,24 @@ function XiangqiRestartSetup({
       opening={opening}
       side={side}
       onOpening={setOpening}
-      onSide={setSide}
+      onSide={(next) => {
+        setSide(next)
+        setOpening((id) => xiangqiOpeningForSide(id, next))
+      }}
       onStart={() => onStart(opening, side)}
     />
   )
+}
+
+// 浮层高度限制在按钮上方的可用空间，放不下时内部滚动
+function fitOpeningPopover(el: HTMLDivElement | null) {
+  if (!el) return
+  const fit = () => {
+    el.style.maxHeight = `${Math.max(160, el.getBoundingClientRect().bottom - 8)}px`
+  }
+  fit()
+  window.addEventListener('resize', fit)
+  return () => window.removeEventListener('resize', fit)
 }
 
 function XiangqiSetup({
@@ -1969,12 +1994,13 @@ function XiangqiSetup({
   onStart?: () => void
 }) {
   const botSide: XiangqiSide = side === 'red' ? 'black' : 'red'
-  const item = (id: string, name: string, first: string) => (
+  const item = (id: string, name: string, first: string, disabled = false) => (
     <button
       key={id}
       type="button"
       aria-pressed={opening === id}
       className="game-xq-opening-item"
+      disabled={disabled}
       onClick={() => onOpening(id)}
     >
       <span>{name}</span>
@@ -1984,7 +2010,7 @@ function XiangqiSetup({
   const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
   const tricks = XIANGQI_OPENINGS.filter((o) => o.trick)
   return (
-    <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`}>
+    <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`} ref={onStart ? fitOpeningPopover : undefined}>
       <p className="game-xq-opening-hint">先后手</p>
       <div className="game-xq-side-list" role="group" aria-label="先后手">
         {(['red', 'black'] as const).map((s) => (
@@ -2017,8 +2043,15 @@ function XiangqiSetup({
           <p className="game-xq-opening-hint game-xq-sub-hint game-xq-trick-hint" id="xq-trick-opening">
             <b>飞刀布局</b> 非正统开局，对战高手不利
           </p>
+          <p className="game-xq-trick-side-hint">
+            飞刀按原谱固定先后手，灰掉的请先切到{side === 'red' ? '后手' : '先手'}
+          </p>
           <div className="game-xq-opening-list is-trick">
-            {tricks.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
+            {tricks.map((o) => {
+              const need = xiangqiTrickPlayerSide(o.id)
+              if (need && need !== side) return item(o.id, o.name, `需选${need === 'red' ? '先手' : '后手'}`, true)
+              return item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide))
+            })}
           </div>
         </div>
       </div>
