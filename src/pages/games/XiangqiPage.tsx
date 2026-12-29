@@ -32,6 +32,7 @@ import {
   type XiangqiPlayed,
   type XiangqiSide,
 } from '../../lib/xiangqi'
+import { xiangqiMateName } from '../../lib/xiangqiMate'
 import {
   applyPeerHelloIdentity,
   createPeerAwayHandlers,
@@ -1512,6 +1513,11 @@ export function XiangqiPage() {
                   loserName={aboutLabel(otherAbout(winner))}
                   winnerSide={sideForPlayer(redPlayer, winner)}
                   endReason={endReason ?? 'mate'}
+                  mateName={
+                    (endReason ?? 'mate') === 'mate'
+                      ? xiangqiMateName(board, sideForPlayer(redPlayer, winner))
+                      : ''
+                  }
                 />
                 <RematchConsentBar
                   ask={rematch.ask}
@@ -1676,12 +1682,14 @@ function XiangqiSettle({
   loserName,
   winnerSide,
   endReason,
+  mateName,
 }: {
   iWon: boolean
   winnerName: string
   loserName: string
   winnerSide: XiangqiSide
   endReason: EndReason
+  mateName: string
 }) {
   const side = sideLabel(winnerSide)
   const title =
@@ -1690,12 +1698,8 @@ function XiangqiSettle({
         ? '对手认输'
         : '中盘认输'
       : endReason === 'stalemate'
-        ? iWon
-          ? '困毙对手'
-          : '无子可走'
-        : iWon
-          ? '将死对手'
-          : '被将死了'
+        ? '困毙'
+        : mateName
   const hint =
     endReason === 'resign'
       ? iWon
