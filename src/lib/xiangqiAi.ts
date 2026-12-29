@@ -598,6 +598,8 @@ export function pickXiangqiMove(
     avoid?: (move: XiangqiMove) => boolean
     /** 开局库推荐的一步；确认不吃亏就照走 */
     book?: XiangqiMove | null
+    /** 开局库这步最多能比最佳着法差多少；飞刀布局允许弃子 */
+    bookSlack?: number
   },
 ): XiangqiMove | null {
   const all = legalMoves(board, side)
@@ -657,7 +659,7 @@ export function pickXiangqiMove(
   }
   const bookScore = booked ? scores.get(book) : undefined
   const bestScore = scores.get(best)
-  if (booked && (bookScore === undefined || bestScore === undefined || bookScore >= bestScore - 120)) {
+  if (booked && (bookScore === undefined || bestScore === undefined || bookScore >= bestScore - (opts?.bookSlack ?? 120))) {
     return decode(book)
   }
   return decode(best)

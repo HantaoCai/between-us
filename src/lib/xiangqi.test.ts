@@ -472,7 +472,7 @@ describe('xiangqi opening book', () => {
     const board = initialXiangqiBoard()
     const notes = XIANGQI_OPENINGS.map((o) => {
       const move = xiangqiBookMove(board, 'red', [], chooseXiangqiOpening(o.id, 'red'))!
-      return formatMove(board, move).replace('傌', '马')
+      return formatMove(board, move).replace('傌', '马').replace('俥', '车')
     })
     expect(notes).toEqual(XIANGQI_OPENINGS.map((o) => o.first))
   })
@@ -483,14 +483,15 @@ describe('xiangqi opening book', () => {
         let board = initialXiangqiBoard()
         const history: XiangqiPlayed[] = []
         const choice = chooseXiangqiOpening(o.id, side)
-        for (let i = 0; i < 5; i++) {
+        const steps = o.id === 'ironChariot' ? 4 : 5
+        for (let i = 0; i < steps; i++) {
           const move = xiangqiBookMove(board, side, history, choice)
           expect(move, `${o.name} ${side} #${i}`).not.toBeNull()
           const res = playMove(board, move!)!
           board = res.board
           history.push(res.played)
         }
-        expect(xiangqiBookMove(board, side, history, choice)).toBeNull()
+        if (steps === 5) expect(xiangqiBookMove(board, side, history, choice)).toBeNull()
       }
     }
   })
@@ -503,6 +504,36 @@ describe('xiangqi opening book', () => {
     const move = xiangqiBookMove(board, 'red', [], a)!
     const played = playMove(board, move)!.played
     expect(chooseXiangqiOpening('random', 'red', [played])).toEqual(a)
+  })
+
+  it('keeps trick openings out of the random pool', () => {
+    for (let i = 0; i < 20; i++) {
+      const { id } = chooseXiangqiOpening('random', 'red', [], undefined, () => i / 20)
+      expect(XIANGQI_OPENINGS.find((o) => o.id === id)?.trick).toBeFalsy()
+    }
+  })
+
+  it('follows 瞎眼狗 against the pushed pawn even after losing the pawn', () => {
+    let board = initialXiangqiBoard()
+    const history: XiangqiPlayed[] = []
+    const go = (r1: number, c1: number, r2: number, c2: number) => {
+      const res = playMove(board, { from: xiangqiIndex(r1, c1), to: xiangqiIndex(r2, c2) })!
+      board = res.board
+      history.push(res.played)
+    }
+    go(6, 6, 5, 6)
+    const choice = chooseXiangqiOpening('blindDog', 'black', history)
+    const first = xiangqiBookMove(board, 'black', history, choice)!
+    expect(formatMove(board, first)).toBe('卒7进1')
+    go(3, 6, 4, 6)
+    go(5, 6, 4, 6)
+    expect(formatMove(board, xiangqiBookMove(board, 'black', history, choice)!)).toBe('象7进5')
+  })
+
+  it('plays 铁滑车 despite giving up a horse', () => {
+    const board = initialXiangqiBoard()
+    const book = xiangqiBookMove(board, 'red', [], chooseXiangqiOpening('ironChariot', 'red'))
+    expect(pickXiangqiMove(board, 'red', { book, bookSlack: 700 })).toEqual(book)
   })
 
   it('leaves the book after a capture', () => {

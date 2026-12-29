@@ -3,6 +3,8 @@ import {
   formatMove,
   initialXiangqiBoard,
   pieceKind,
+  legalMoves,
+  moveTradeLoss,
   pieceSide,
   type XiangqiBoard,
   type XiangqiKind,
@@ -19,6 +21,8 @@ type Opening = {
   name: string
   first: string
   plan: PlanMove[]
+  /** 飞刀布局：可以弃子，随机开局时不选 */
+  trick?: boolean
 }
 
 export const XIANGQI_OPENINGS: readonly Opening[] = [
@@ -94,7 +98,65 @@ export const XIANGQI_OPENINGS: readonly Opening[] = [
       [9, 2, 7, 4, 'b'],
     ],
   },
+  {
+    id: 'blindDog',
+    name: '瞎眼狗',
+    first: '兵三进一',
+    trick: true,
+    plan: [
+      [6, 6, 5, 6, 'p'],
+      [9, 6, 7, 4, 'b'],
+      [9, 7, 8, 5, 'n'],
+      [9, 8, 9, 6, 'r'],
+      [9, 6, 1, 6, 'r'],
+      [9, 6, 6, 6, 'r'],
+    ],
+  },
+  {
+    id: 'ironChariot',
+    name: '铁滑车',
+    first: '车一进一',
+    trick: true,
+    plan: [
+      [9, 8, 8, 8, 'r'],
+      [7, 7, 7, 4, 'c'],
+      [8, 8, 8, 7, 'r'],
+      [8, 7, 9, 7, 'r'],
+      [9, 1, 7, 2, 'n'],
+      [9, 0, 8, 0, 'r'],
+    ],
+  },
+  {
+    id: 'daredevil',
+    name: '敢死炮',
+    first: '炮二进二',
+    trick: true,
+    plan: [
+      [7, 7, 5, 7, 'c'],
+      [7, 1, 7, 7, 'c'],
+      [9, 7, 7, 6, 'n'],
+      [9, 8, 9, 7, 'r'],
+      [9, 1, 7, 2, 'n'],
+    ],
+  },
+  {
+    id: 'stacked',
+    name: '叠炮',
+    first: '炮二进一',
+    trick: true,
+    plan: [
+      [7, 7, 6, 7, 'c'],
+      [7, 1, 7, 7, 'c'],
+      [9, 7, 7, 6, 'n'],
+      [9, 8, 9, 7, 'r'],
+      [9, 1, 7, 0, 'n'],
+    ],
+  },
 ]
+
+export function isXiangqiTrick(id: string): boolean {
+  return !!XIANGQI_OPENINGS.find((o) => o.id === id)?.trick
+}
 
 export type XiangqiOpeningId = string
 
@@ -166,10 +228,26 @@ export function chooseXiangqiOpening(
   previous?: string,
   random: () => number = Math.random,
 ): XiangqiOpeningChoice {
-  if (XIANGQI_OPENINGS.some((o) => o.id === pref)) return { id: pref, mirror: false }
+  const chosen = XIANGQI_OPENINGS.find((o) => o.id === pref)
+  if (chosen) {
+    const mine = history.find((m) => pieceSide(m.piece) === side)
+    if (mine && chosen.trick) {
+      const [r1, c1, r2, c2] = chosen.plan[0]!
+      const mirror = place(r1, c1, side, true) === mine.from && place(r2, c2, side, true) === mine.to
+      return { id: pref, mirror }
+    }
+    // 瞎眼狗对着对方挺起的兵卒走
+    const first = history[0]
+    if (pref === 'blindDog' && first && pieceSide(first.piece) !== side && pieceKind(first.piece) === 'p') {
+      const [r1, c1] = chosen.plan[0]!
+      return { id: pref, mirror: place(r1, c1, side, true) % 9 === first.to % 9 }
+    }
+    return { id: pref, mirror: false }
+  }
+  const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
   const first = history.find((m) => pieceSide(m.piece) === side)
   if (first) {
-    for (const o of XIANGQI_OPENINGS) {
+    for (const o of classic) {
       const [r1, c1, r2, c2] = o.plan[0]!
       for (const mirror of [false, true]) {
         if (place(r1, c1, side, mirror) === first.from && place(r2, c2, side, mirror) === first.to) {
@@ -178,7 +256,7 @@ export function chooseXiangqiOpening(
       }
     }
   }
-  const pool = XIANGQI_OPENINGS.filter((o) => o.id !== previous)
+  const pool = classic.filter((o) => o.id !== previous)
   const pick = pool[Math.floor(random() * pool.length)]!
   return { id: pick.id, mirror: random() < 0.5 }
 }
@@ -201,7 +279,7 @@ export function xiangqiBookMove(
   if (!opening) return null
   const mine = history.filter((m) => pieceSide(m.piece) === side)
   if (mine.length >= BOOK_MOVES) return null
-  if (history.some((m) => m.captured)) return null
+  if (!opening.trick && history.some((m) => m.captured)) return null
 
   const moves = opening.plan.map(([r1, c1, r2, c2, kind]) => ({
     kind,
@@ -209,14 +287,33 @@ export function xiangqiBookMove(
     to: place(r2, c2, side, choice.mirror),
   }))
   // 已经不按这套开局走，就交给搜索
-  if (!mine.every((m) => moves.some((p) => p.from === m.from && p.to === m.to))) return null
+  const planned = (m: XiangqiPlayed) =>
+    moves.some((p) => p.from === m.from && p.to === m.to) || (!!opening.trick && !!m.captured)
+  if (!mine.every(planned)) return null
+
+  if (opening.trick && history.some((m) => m.captured && pieceSide(m.captured) === side)) {
+    const regain = legalMoves(board, side).find((m) => {
+      const victim = board[m.to]
+      return (
+        !!victim &&
+        pieceKind(board[m.from]!) !== 'c' &&
+        ['r', 'n', 'c'].includes(pieceKind(victim)) &&
+        moveTradeLoss(board, side, m) === 0
+      )
+    })
+    // 弃子之后能把侵入的大子吃回来，先吃再回到计划
+    if (regain) return regain
+  }
 
   for (let i = 0; i < moves.length; i++) {
     if (i > 0 && mine.length === 0) return null
     const { kind, from, to } = moves[i]!
     const piece = board[from]
     if (!piece || pieceSide(piece) !== side || pieceKind(piece) !== kind) continue
-    if (board[to]) continue
+    if (mine.some((m) => m.from === from && m.to === to)) continue
+    if (board[to] && !(opening.trick && canMove(board, side, { from, to }) && moveTradeLoss(board, side, { from, to }) === 0)) {
+      continue
+    }
     if (canMove(board, side, { from, to })) return { from, to }
   }
   return null

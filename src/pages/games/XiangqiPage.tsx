@@ -1969,14 +1969,20 @@ function XiangqiSetup({
   onStart?: () => void
 }) {
   const botSide: XiangqiSide = side === 'red' ? 'black' : 'red'
-  const options = [
-    { id: 'random', name: '随机', first: '每局换一种' },
-    ...XIANGQI_OPENINGS.map((o) => ({
-      id: o.id,
-      name: o.name,
-      first: xiangqiOpeningFirst(o.id, botSide),
-    })),
-  ]
+  const item = (id: string, name: string, first: string) => (
+    <button
+      key={id}
+      type="button"
+      aria-pressed={opening === id}
+      className="game-xq-opening-item"
+      onClick={() => onOpening(id)}
+    >
+      <span>{name}</span>
+      <small>{first}</small>
+    </button>
+  )
+  const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
+  const tricks = XIANGQI_OPENINGS.filter((o) => o.trick)
   return (
     <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`}>
       <p className="game-xq-opening-hint">先后手</p>
@@ -1996,18 +2002,14 @@ function XiangqiSetup({
       </div>
       <p className="game-xq-opening-hint">电脑开局（{sideLabel(botSide)}）</p>
       <div className="game-xq-opening-list" role="group" aria-label="电脑开局">
-        {options.map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            aria-pressed={opening === o.id}
-            className="game-xq-opening-item"
-            onClick={() => onOpening(o.id)}
-          >
-            <span>{o.name}</span>
-            <small>{o.first}</small>
-          </button>
-        ))}
+        {item('random', '随机', '每局换一种')}
+        {classic.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
+      </div>
+      <p className="game-xq-opening-hint game-xq-trick-hint">
+        <b>飞刀布局</b> 非正统开局，对战高手不利
+      </p>
+      <div className="game-xq-opening-list is-trick" role="group" aria-label="飞刀布局">
+        {tricks.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
       </div>
       {onStart ? (
         <button type="button" className="game-btn game-btn-sm game-xq-setup-start" onClick={onStart}>

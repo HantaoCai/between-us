@@ -20,6 +20,7 @@ import {
 import { pickXiangqiMove } from './xiangqiAi'
 import {
   chooseXiangqiOpening,
+  isXiangqiTrick,
   readXiangqiOpening,
   xiangqiBookMove,
   type XiangqiOpeningChoice,
@@ -144,6 +145,7 @@ export function createXiangqiBotDriver(opts: {
         const book = bookMove(snap, side)
         const move = pickXiangqiMove(snap.board, side, {
           book,
+          bookSlack: opening && isXiangqiTrick(opening.id) ? 700 : undefined,
           avoid: (m) => {
             if (xiangqiFoulMove(snap.board, snap.history, m)) return true
             if (!repeatsPosition(snap.board, snap.history, m)) return false
