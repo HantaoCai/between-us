@@ -3767,6 +3767,99 @@ a.game-lobby-ghost {
   background: color-mix(in srgb, var(--leaf) 78%, #1c2420);
 }
 
+.game-xq-dot.is-hang-risk {
+  background: color-mix(in srgb, #d97706 72%, #1c2420);
+  box-shadow: 0 0 0 1px rgba(217, 119, 6, 0.35);
+}
+
+.game-xq-dot.is-hang-major {
+  background: color-mix(in srgb, #e11d48 78%, #1c2420);
+  animation: xq-hang-dot-pulse 1.1s ease-in-out infinite alternate;
+}
+
+.game-xq-cell.is-hang-major:not(.has-piece)::after {
+  content: '';
+  position: absolute;
+  inset: 8%;
+  z-index: 1;
+  border-radius: 0.2rem;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px rgba(225, 29, 72, 0.42);
+  animation: xq-hang-frame-pulse 1.1s ease-in-out infinite alternate;
+}
+
+.game-xq-cell.is-blunder-flash::after {
+  box-shadow: inset 0 0 0 3px #e11d48;
+  animation: xq-blunder-flash 0.45s ease-in-out 3;
+}
+
+.game-xq-piece.is-hang-blunder {
+  animation: xq-hang-blunder-pulse 1s ease-in-out infinite alternate;
+}
+
+.game-xq-piece.is-blunder-shake {
+  animation: xq-blunder-shake 0.42s ease-in-out 3;
+}
+
+@keyframes xq-hang-dot-pulse {
+  from {
+    transform: translate(-50%, -50%) scale(1);
+    box-shadow: 0 0 0 1px rgba(225, 29, 72, 0.3);
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.12);
+    box-shadow: 0 0 0 2px rgba(225, 29, 72, 0.55);
+  }
+}
+
+@keyframes xq-hang-frame-pulse {
+  from {
+    box-shadow: inset 0 0 0 2px rgba(225, 29, 72, 0.35);
+  }
+  to {
+    box-shadow: inset 0 0 0 2px rgba(225, 29, 72, 0.62);
+  }
+}
+
+@keyframes xq-hang-blunder-pulse {
+  from {
+    filter:
+      drop-shadow(0 0 1px #fff5f2)
+      drop-shadow(0 0 3px #e11d48)
+      drop-shadow(0 1.5px 1.5px rgba(40, 24, 8, 0.22));
+  }
+  to {
+    filter:
+      drop-shadow(0 0 1px #fff5f2)
+      drop-shadow(0 0 6px #e11d48)
+      drop-shadow(0 0 10px rgba(225, 29, 72, 0.45))
+      drop-shadow(0 1.5px 1.5px rgba(40, 24, 8, 0.22));
+  }
+}
+
+@keyframes xq-blunder-shake {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  25% {
+    transform: translate(calc(-50% - 3px), -50%) rotate(-4deg);
+  }
+  75% {
+    transform: translate(calc(-50% + 3px), -50%) rotate(4deg);
+  }
+}
+
+@keyframes xq-blunder-flash {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 .game-xq-from {
   width: 28%;
   height: 28%;
@@ -3824,6 +3917,16 @@ a.game-lobby-ghost {
       drop-shadow(0 0 1px #fff5f2)
       drop-shadow(0 0 5px #e11d48)
       drop-shadow(0 0 8px rgba(225, 29, 72, 0.4));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-xq-dot.is-hang-major,
+  .game-xq-cell.is-hang-major:not(.has-piece)::after,
+  .game-xq-piece.is-hang-blunder,
+  .game-xq-piece.is-blunder-shake,
+  .game-xq-cell.is-blunder-flash::after {
+    animation: none;
   }
 }
 

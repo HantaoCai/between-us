@@ -10,6 +10,9 @@ import {
   kingsFace,
   legalMoves,
   legalMovesFrom,
+  isMajorHangMisstep,
+  moveHangRisk,
+  moveLeavesPieceHung,
   pieceAttacks,
   xiangqiIndex,
   type XiangqiBoard,
@@ -161,6 +164,32 @@ describe('xiangqi check and ending', () => {
     expect(isInCheck(quiet, 'black')).toBe(false)
     expect(legalMoves(quiet, 'black')).toHaveLength(0)
     expect(boardOutcome(quiet, 'black')).toBe('stalemate')
+  })
+
+  it('detects a major piece landing on a hung square', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 0, 4, 'bk')
+    put(board, 9, 5, 'rk')
+    put(board, 4, 4, 'br')
+    put(board, 4, 0, 'rr')
+    const move = { from: xiangqiIndex(4, 0), to: xiangqiIndex(4, 2) }
+    expect(canMove(board, 'red', move)).toBe(true)
+    expect(moveLeavesPieceHung(board, 'red', move)).toBe(true)
+    expect(isMajorHangMisstep(board, 'red', move)).toBe(true)
+    expect(moveHangRisk(board, 'red', move)).toBe('major')
+  })
+
+  it('treats pawn hangs as minor risk', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 0, 4, 'bk')
+    put(board, 9, 4, 'rk')
+    put(board, 3, 4, 'bp')
+    put(board, 5, 4, 'rp')
+    const move = { from: xiangqiIndex(5, 4), to: xiangqiIndex(4, 4) }
+    expect(canMove(board, 'red', move)).toBe(true)
+    expect(moveLeavesPieceHung(board, 'red', move)).toBe(true)
+    expect(isMajorHangMisstep(board, 'red', move)).toBe(false)
+    expect(moveHangRisk(board, 'red', move)).toBe('minor')
   })
 
   it('writes JJ-style notation for a cannon shift', () => {

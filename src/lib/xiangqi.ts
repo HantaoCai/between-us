@@ -432,6 +432,55 @@ export function canMove(
   return isLegalMove(board, side, move)
 }
 
+/** 落子后这步走的子是否会被对方下一步吃到 */
+export function moveLeavesPieceHung(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  move: XiangqiMove,
+): boolean {
+  if (!isLegalMove(board, side, move)) return false
+  const next = applyMove(board, move)
+  return squareAttacked(next, move.to, otherSide(side))
+}
+
+const MAJOR_HANG_KINDS = new Set<XiangqiKind>(['r', 'n', 'c'])
+
+/** 车马炮等大子走到送吃位，属于明显误点 */
+export function isMajorHangMisstep(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  move: XiangqiMove,
+): boolean {
+  const piece = board[move.from]
+  if (!piece || pieceSide(piece) !== side) return false
+  if (!MAJOR_HANG_KINDS.has(pieceKind(piece))) return false
+  return moveLeavesPieceHung(board, side, move)
+}
+
+export type MoveHangRisk = 'none' | 'minor' | 'major'
+
+export function moveHangRisk(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  move: XiangqiMove,
+): MoveHangRisk {
+  if (!moveLeavesPieceHung(board, side, move)) return 'none'
+  return isMajorHangMisstep(board, side, move) ? 'major' : 'minor'
+}
+
+export function hangRiskByTargets(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  from: number,
+): Map<number, MoveHangRisk> {
+  const out = new Map<number, MoveHangRisk>()
+  for (const move of legalMovesFrom(board, side, from)) {
+    const risk = moveHangRisk(board, side, move)
+    if (risk !== 'none') out.set(move.to, risk)
+  }
+  return out
+}
+
 /** 当前行棋方的局面：将军 / 将死 / 困毙 */
 export function boardOutcome(
   board: XiangqiBoard,

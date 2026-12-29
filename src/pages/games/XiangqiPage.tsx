@@ -14,8 +14,10 @@ import {
   boardOutcome,
   canMove,
   formatMove,
+  hangRiskByTargets,
   initialXiangqiBoard,
   isInCheck,
+  isMajorHangMisstep,
   legalMovesFrom,
   PIECE_LABEL,
   pieceSide,
@@ -174,6 +176,7 @@ export function XiangqiPage() {
   const [lastNote, setLastNote] = useState('')
   const [moveCount, setMoveCount] = useState(0)
   const [selected, setSelected] = useState<number | null>(null)
+  const [blunderFlash, setBlunderFlash] = useState<number | null>(null)
   const [moveHint, setMoveHint] = useState('')
   const [undoAsk, setUndoAsk] = useState<UndoAsk | null>(null)
   const [bootStatus, setBootStatus] = useState('')
@@ -196,6 +199,7 @@ export function XiangqiPage() {
   const seqRef = useRef(0)
   const firstRedRef = useRef<NoteAbout>('her')
   const hintTimer = useRef(0)
+  const blunderConfirmRef = useRef<number | null>(null)
   const placeLockRef = useRef(false)
   const [recovering, setRecovering] = useState(false)
   const recoveringRef = useRef(false)
@@ -739,6 +743,8 @@ export function XiangqiPage() {
     setMoveCount(historyRef.current.length)
     setMoveHint('')
     setSelected(null)
+    blunderConfirmRef.current = null
+    setBlunderFlash(null)
     clearUndoAsk()
 
     const nextWho = otherAbout(by)
@@ -1028,10 +1034,30 @@ export function XiangqiPage() {
     if (selected != null) {
       const legal = legalMovesFrom(boardRef.current, mySide, selected)
       if (legal.some((m) => m.to === index)) {
+        const move = { from: selected, to: index }
+        if (
+          isMajorHangMisstep(boardRef.current, mySide, move) &&
+          blunderConfirmRef.current !== index
+        ) {
+          blunderConfirmRef.current = index
+          setBlunderFlash(index)
+          setMoveHint('这步落下会被吃，再点一次确认')
+          window.clearTimeout(hintTimer.current)
+          hintTimer.current = window.setTimeout(() => {
+            setMoveHint('')
+            setBlunderFlash(null)
+            blunderConfirmRef.current = null
+          }, 2200)
+          return
+        }
+        blunderConfirmRef.current = null
+        setBlunderFlash(null)
         playMove(selected, index)
         return
       }
     }
+    blunderConfirmRef.current = null
+    setBlunderFlash(null)
     if (piece && pieceSide(piece) === mySide) {
       setSelected(index)
       setMoveHint('')
@@ -1195,6 +1221,18 @@ export function XiangqiPage() {
     return new Set(legalMovesFrom(board, mySide, selected).map((m) => m.to))
   }, [selected, mine, phase, board, mySide])
 
+  const hangRisks = useMemo(() => {
+    if (selected == null || !mine || phase !== 'play') {
+      return new Map<number, 'minor' | 'major'>()
+    }
+    const map = hangRiskByTargets(board, mySide, selected)
+    const out = new Map<number, 'minor' | 'major'>()
+    for (const [to, risk] of map) {
+      if (risk !== 'none') out.set(to, risk)
+    }
+    return out
+  }, [selected, mine, phase, board, mySide])
+
   function viewToBoard(view: number): number {
     return flip ? XIANGQI_CELLS - 1 - view : view
   }
@@ -1305,8 +1343,14 @@ export function XiangqiPage() {
             </p>
             <p className="text-xs tracking-[0.1em] text-[var(--ink-soft)]">
               {spectating
-                ? '旁观 · 红先'
-                : `你是${sideLabel(mySide)}${lastNote ? ` · ${lastNote}` : ''}`}
+                ? lastNote
+                  ? `旁观 · ${lastNote}`
+                  : '旁观 · 红先'
+                : lastNote
+                  ? lastBy === who
+                    ? `你走了 ${lastNote}`
+                    : `对方走了 ${lastNote}`
+                  : `你是${sideLabel(mySide)}`}
             </p>
           </div>
 
@@ -1322,8 +1366,10 @@ export function XiangqiPage() {
                 const index = viewToBoard(view)
                 const cell = board[index]
                 const isTarget = targets.has(index)
+                const hangRisk = hangRisks.get(index)
                 const isCapture = isTarget && !!cell
                 const isSelected = selected === index
+                const isBlunderFlash = blunderFlash === index
                 const isLast =
                   !!lastMove && (lastMove.from === index || lastMove.to === index)
                 const kingInCheck =
@@ -1342,6 +1388,9 @@ export function XiangqiPage() {
                       'game-xq-cell',
                       cell ? 'has-piece' : '',
                       mine && !winner ? 'is-playable' : '',
+                      hangRisk === 'minor' ? 'is-hang-minor' : '',
+                      hangRisk === 'major' ? 'is-hang-major' : '',
+                      isBlunderFlash ? 'is-blunder-flash' : '',
                     ].join(' ')}
                     aria-label={
                       cell
@@ -1351,10 +1400,26 @@ export function XiangqiPage() {
                           : '空位'
                     }
                   >
-                    {lastMove?.from === index && !cell ? (
-                      <span className="game-xq-from" aria-hidden />
+                    {lastMove?.from === index ? (
+                      <span className="game-xq-last is-from" aria-hidden />
                     ) : null}
-                    {isTarget && !cell ? <span className="game-xq-dot" aria-hidden /> : null}
+                    {lastMove?.to === index ? (
+                      <span
+                        key={`last-to-${lastMove.from}-${lastMove.to}`}
+                        className="game-xq-last is-to"
+                        aria-hidden
+                      />
+                    ) : null}
+                    {isTarget && !cell ? (
+                      <span
+                        className={[
+                          'game-xq-dot',
+                          hangRisk === 'minor' ? 'is-hang-risk' : '',
+                          hangRisk === 'major' ? 'is-hang-major' : '',
+                        ].join(' ')}
+                        aria-hidden
+                      />
+                    ) : null}
                     {cell ? (
                       <span
                         className={[
@@ -1364,6 +1429,8 @@ export function XiangqiPage() {
                           isLast ? 'is-last' : '',
                           kingInCheck ? 'is-check' : '',
                           isCapture ? 'is-capture' : '',
+                          hangRisk === 'major' ? 'is-hang-blunder' : '',
+                          isBlunderFlash ? 'is-blunder-shake' : '',
                         ].join(' ')}
                         style={{
                           backgroundImage: `url("${assetUrl(`games/xiangqi-pieces/${cell}.webp`)}?${PIECE_CACHE}")`,
