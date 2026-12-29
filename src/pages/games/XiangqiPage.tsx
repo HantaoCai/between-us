@@ -21,6 +21,7 @@ import {
   isMajorPiece,
   legalMovesFrom,
   PIECE_LABEL,
+  otherSide,
   pieceSide,
   quietDrawWarning,
   quietMoveCount,
@@ -103,6 +104,18 @@ const END_REASONS = ['mate', 'stalemate', 'resign', 'draw', 'longCheck', 'longCh
 type EndReason = (typeof END_REASONS)[number]
 type UndoAsk = 'waiting' | 'decide'
 type LastMove = { from: number; to: number }
+/** 沙盘：从某一刻的实战局面开始，自己替双方推演 */
+type Sandbox = {
+  base: XiangqiBoard
+  baseSide: XiangqiSide
+  baseLast: LastMove | null
+  /** 打开沙盘时实战已经走了多少手 */
+  liveMoves: readonly XiangqiPlayed[]
+  openedOver: boolean
+  board: XiangqiBoard
+  moves: XiangqiPlayed[]
+  selected: number | null
+}
 type SyncUndo = { by: NoteAbout; from: number; to: number }
 
 type SyncMsg = {
@@ -210,6 +223,7 @@ export function XiangqiPage() {
   const [openingOpen, setOpeningOpen] = useState(false)
   const [soloSide, setSoloSide] = useState(readXiangqiSoloSide)
   const [selected, setSelected] = useState<number | null>(null)
+  const [sandbox, setSandbox] = useState<Sandbox | null>(null)
   const [blunderFlash, setBlunderFlash] = useState<number | null>(null)
   const [moveHint, setMoveHint] = useState('')
   const [undoAsk, setUndoAsk] = useState<UndoAsk | null>(null)
@@ -642,6 +656,7 @@ export function XiangqiPage() {
     setHistory([])
     setMoveHint('')
     setSelected(null)
+    setSandbox(null)
     clearUndoAsk()
   }
 
@@ -690,6 +705,7 @@ export function XiangqiPage() {
         : null
     const boardNext = boardFromFlat(msg.cells)
     if (!boardNext) return
+    if (msg.seq > seqRef.current && (msg.moves.length === 0 || msg.red !== redRef.current)) setSandbox(null)
     seqRef.current = msg.seq
     boardRef.current = boardNext
     setBoard(boardNext)
@@ -1342,26 +1358,110 @@ export function XiangqiPage() {
   const flip = !spectating && mySide === 'black'
   const turnSide = sideForPlayer(redPlayer, turn)
   const inCheck = phase === 'play' && isInCheck(board, turnSide)
+  const sandSide: XiangqiSide | null = sandbox
+    ? sandbox.moves.length % 2 === 0
+      ? sandbox.baseSide
+      : otherSide(sandbox.baseSide)
+    : null
+  const sandOutcome = useMemo(
+    () => (sandbox && sandSide ? boardOutcome(sandbox.board, sandSide) : null),
+    [sandbox, sandSide],
+  )
+  const sandOver = sandOutcome === 'mate' || sandOutcome === 'stalemate'
+
+  // 棋盘上画出来的局面：开着沙盘就画推演中的盘面
+  const shown = sandbox ? sandbox.board : board
+  const shownSelected = sandbox ? sandbox.selected : selected
+  const shownLast: LastMove | null = sandbox
+    ? (sandbox.moves[sandbox.moves.length - 1] ?? sandbox.baseLast)
+    : lastMove
+  const shownSide = sandSide ?? turnSide
+  const shownCheck = sandbox ? isInCheck(sandbox.board, shownSide) : inCheck
+  const shownMover = sandSide ?? mySide
+  const playable = sandbox ? !sandOver : mine && phase === 'play'
+  const shownLive = sandbox ? !sandOver : phase === 'play'
+  const shownHistory = sandbox ? sandbox.moves : history
+  const liveChanged =
+    !!sandbox &&
+    (history.length !== sandbox.liveMoves.length ||
+      history.some((m, i) => m.from !== sandbox.liveMoves[i]?.from || m.to !== sandbox.liveMoves[i]?.to))
+
+  function openSandbox() {
+    setOpeningOpen(false)
+    setSelected(null)
+    blunderConfirmRef.current = null
+    setBlunderFlash(null)
+    // 终局时 turn 还停在刚走子的一方；被将死的盘面退回上一手，才有得推演
+    let live = history
+    let base = board
+    const final = history[history.length - 1]
+    if (final && (endReason === 'mate' || endReason === 'stalemate')) {
+      live = history.slice(0, -1)
+      base = undoPlayed(board, final)
+    }
+    const prev = live[live.length - 1]
+    setSandbox({
+      base,
+      baseSide: prev ? otherSide(pieceSide(prev.piece)) : live === history ? turnSide : 'red',
+      baseLast: live === history ? lastMove : (prev ?? null),
+      liveMoves: history.slice(),
+      openedOver: over,
+      board: base,
+      moves: [],
+      selected: null,
+    })
+  }
+
+  function onSandboxCell(index: number) {
+    if (!sandbox || !sandSide || sandOver) return
+    const piece = sandbox.board[index]
+    if (sandbox.selected != null) {
+      const move = { from: sandbox.selected, to: index }
+      if (canMove(sandbox.board, sandSide, move)) {
+        setSandbox({
+          ...sandbox,
+          board: applyMove(sandbox.board, move),
+          moves: [...sandbox.moves, { ...move, piece: sandbox.board[move.from]!, captured: piece ?? null }],
+          selected: null,
+        })
+        return
+      }
+    }
+    setSandbox({ ...sandbox, selected: piece && pieceSide(piece) === sandSide ? index : null })
+  }
+
+  function undoSandbox() {
+    if (!sandbox?.moves.length) return
+    const last = sandbox.moves[sandbox.moves.length - 1]!
+    setSandbox({ ...sandbox, board: undoPlayed(sandbox.board, last), moves: sandbox.moves.slice(0, -1), selected: null })
+  }
+
+  function resetSandbox() {
+    if (sandbox) setSandbox({ ...sandbox, board: sandbox.base, moves: [], selected: null })
+  }
+
   const targets = useMemo(() => {
-    if (selected == null || !mine || phase !== 'play') return new Set<number>()
-    return new Set(legalMovesFrom(board, mySide, selected).map((m) => m.to))
-  }, [selected, mine, phase, board, mySide])
+    if (shownSelected == null || !playable) return new Set<number>()
+    return new Set(legalMovesFrom(shown, shownMover, shownSelected).map((m) => m.to))
+  }, [shownSelected, playable, shown, shownMover])
 
   const hangRisks = useMemo(() => {
-    if (selected == null || !mine || phase !== 'play') {
+    if (shownSelected == null || !playable) {
       return new Map<number, 'minor' | 'major'>()
     }
-    const map = hangRiskByTargets(board, mySide, selected)
+    const map = hangRiskByTargets(shown, shownMover, shownSelected)
     const out = new Map<number, 'minor' | 'major'>()
     for (const [to, risk] of map) {
       if (risk !== 'none') out.set(to, risk)
     }
     return out
-  }, [selected, mine, phase, board, mySide])
+  }, [shownSelected, playable, shown, shownMover])
 
+  // 沙盘里棋谱就是推演路线，始终摆出来
+  const recordShown = showRecord || !!sandbox
   const record = useMemo(
-    () => (showRecord ? xiangqiRecord(board, history) : []),
-    [showRecord, board, history],
+    () => (recordShown ? xiangqiRecord(shown, shownHistory) : []),
+    [recordShown, shown, shownHistory],
   )
 
   function toggleRecord() {
@@ -1374,20 +1474,21 @@ export function XiangqiPage() {
     }
   }
 
+  const inSandbox = !!sandbox
   const threats = useMemo(() => {
-    if (phase !== 'play' || moveCount === 0 || !(mine || spectating)) {
+    if (!shownLive || (!inSandbox && (moveCount === 0 || !(mine || spectating)))) {
       return new Map<number, number[]>()
     }
-    return threatenedPieces(board, turnSide)
-  }, [phase, moveCount, mine, spectating, board, turnSide])
+    return threatenedPieces(shown, shownSide)
+  }, [shownLive, inSandbox, moveCount, mine, spectating, shown, shownSide])
 
   const threatList = [...threats.keys()]
-    .map((at) => board[at]!)
+    .map((at) => shown[at]!)
     .sort((a, b) => PIECE_ORDER.indexOf(a[1]!) - PIECE_ORDER.indexOf(b[1]!))
   const threatText =
     threatList.length === 0
       ? ''
-      : `${spectating ? `${sideLabel(turnSide)}的` : '你的'}${threatList
+      : `${spectating || inSandbox ? `${sideLabel(shownSide)}的` : '你的'}${threatList
           .slice(0, 4)
           .map((piece) => PIECE_LABEL[piece])
           .join('、')}${threatList.length > 4 ? `等${threatList.length}子` : ''}下一步可能被吃`
@@ -1490,82 +1591,126 @@ export function XiangqiPage() {
       ) : null}
 
       {inMatch ? (
-        <div className={`game-gomoku-screen${showRecord ? ' is-xq-record' : ''}`}>
+        <div className={`game-gomoku-screen${recordShown ? ' is-xq-record' : ''}`}>
           {spectating ? (
             <div className="mb-2">
               <SpectatorBanner />
             </div>
           ) : null}
-          <div className="game-gomoku-status">
-            <p className="text-sm text-[var(--ink)]">
-              {phase === 'done'
-                ? '对局结束'
-                : spectating
-                  ? `轮到${aboutLabel(turn)}`
-                  : mine
-                    ? inCheck
-                      ? '将军，请应将'
-                      : '轮到你'
-                    : inCheck
-                      ? `${aboutLabel(turn)}被将军`
-                      : `轮到${aboutLabel(turn)}`}
-            </p>
-            <p className="text-xs tracking-[0.1em] text-[var(--ink-soft)]">
-              {spectating
-                ? lastNote
-                  ? `旁观 · ${lastNote}`
-                  : '旁观 · 红先'
-                : lastNote
-                  ? lastBy === who
-                    ? `你走了 ${lastNote}`
-                    : `对方走了 ${lastNote}`
-                  : `你是${sideLabel(mySide)}`}
-            </p>
-          </div>
+          {sandbox ? (
+            <div className="game-gomoku-status">
+              <p className="text-sm text-[var(--ink)]">
+                <span className="game-xq-sandbox-tag">沙盘</span>
+                {sandOver
+                  ? `${sideLabel(otherSide(shownSide))}${sandOutcome === 'mate' ? '将死' : '困毙'}对方`
+                  : shownCheck
+                    ? `${sideLabel(shownSide)}被将军`
+                    : `该${sideLabel(shownSide)}走`}
+              </p>
+              <p className="text-xs tracking-[0.1em] text-[var(--ink-soft)]">
+                {lastNote && lastBy !== who && liveChanged && !spectating
+                  ? `实战 · 对方走了 ${lastNote}`
+                  : sandbox.moves.length
+                    ? `已推演 ${sandbox.moves.length} 手`
+                    : '可替双方落子'}
+              </p>
+            </div>
+          ) : (
+            <div className="game-gomoku-status">
+              <p className="text-sm text-[var(--ink)]">
+                {phase === 'done'
+                  ? '对局结束'
+                  : spectating
+                    ? `轮到${aboutLabel(turn)}`
+                    : mine
+                      ? inCheck
+                        ? '将军，请应将'
+                        : '轮到你'
+                      : inCheck
+                        ? `${aboutLabel(turn)}被将军`
+                        : `轮到${aboutLabel(turn)}`}
+              </p>
+              <div className="game-xq-status-side">
+                <p className="text-xs tracking-[0.1em] text-[var(--ink-soft)]">
+                  {spectating
+                    ? lastNote
+                      ? `旁观 · ${lastNote}`
+                      : '旁观 · 红先'
+                    : lastNote
+                      ? lastBy === who
+                        ? `你走了 ${lastNote}`
+                        : `对方走了 ${lastNote}`
+                      : `你是${sideLabel(mySide)}`}
+                </p>
+                <button type="button" className="game-xq-sandbox-toggle" onClick={openSandbox}>
+                  沙盘
+                </button>
+              </div>
+            </div>
+          )}
 
-          <div className="game-xq-board">
+          {sandbox && (liveChanged || (over && !sandbox.openedOver)) ? (
+            <div className={`game-xq-sandbox-alert${mine || over ? ' is-turn' : ''}`} role="status" aria-live="polite">
+              <span>
+                {over
+                  ? '实战对局已结束'
+                  : spectating
+                    ? `实战有新落子，轮到${aboutLabel(turn)}`
+                    : mine
+                      ? inCheck
+                        ? '将军！对方已落子，到你了'
+                        : '对方已落子，到你了'
+                      : `实战有变化，轮到${aboutLabel(turn)}`}
+              </span>
+              <button type="button" onClick={() => setSandbox(null)}>
+                回到对局
+              </button>
+            </div>
+          ) : null}
+
+          <div className={`game-xq-board${sandbox ? ' is-sandbox' : ''}`}>
             <div className="game-xq-files" aria-hidden>
               {topFiles.map((label) => (
                 <span key={`top-${label}`}>{label}</span>
               ))}
             </div>
-            <div className="game-xq-grid" role="grid" aria-label="象棋棋盘">
+            <div className="game-xq-grid" role="grid" aria-label={sandbox ? '沙盘棋盘' : '象棋棋盘'}>
               <XiangqiLines flip={flip} />
               {threats.size > 0 ? <XiangqiThreats threats={threats} flip={flip} /> : null}
               {Array.from({ length: XIANGQI_CELLS }, (_, view) => {
                 const index = viewToBoard(view)
-                const cell = board[index]
+                const cell = shown[index]
                 const isTarget = targets.has(index)
                 const hangRisk = hangRisks.get(index)
                 const isCapture = isTarget && !!cell
-                const isSelected = selected === index
-                const isBlunderFlash = blunderFlash === index
+                const isSelected = shownSelected === index
+                const isBlunderFlash = !sandbox && blunderFlash === index
                 const attackers = threats.get(index)
                 const isLast =
-                  !!lastMove && (lastMove.from === index || lastMove.to === index)
+                  !!shownLast && (shownLast.from === index || shownLast.to === index)
                 const kingInCheck =
-                  inCheck &&
+                  shownCheck &&
                   !!cell &&
-                  pieceSide(cell) === turnSide &&
+                  pieceSide(cell) === shownSide &&
                   (cell === 'rk' || cell === 'bk')
                 return (
                   <button
                     key={view}
                     type="button"
                     role="gridcell"
-                    disabled={over || !mine || !!undoAsk}
-                    onClick={() => onCell(index)}
+                    disabled={sandbox ? sandOver : over || !mine || !!undoAsk}
+                    onClick={() => (sandbox ? onSandboxCell(index) : onCell(index))}
                     className={[
                       'game-xq-cell',
                       cell ? 'has-piece' : '',
-                      mine ? 'is-playable' : '',
+                      (sandbox ? !sandOver : mine) ? 'is-playable' : '',
                       hangRisk === 'minor' ? 'is-hang-minor' : '',
                       hangRisk === 'major' ? 'is-hang-major' : '',
                       isBlunderFlash ? 'is-blunder-flash' : '',
                     ].join(' ')}
                     aria-description={
                       attackers
-                        ? `可能被${attackers.map((at) => PIECE_LABEL[board[at]!]).join('、')}吃掉`
+                        ? `可能被${attackers.map((at) => PIECE_LABEL[shown[at]!]).join('、')}吃掉`
                         : undefined
                     }
                     aria-label={
@@ -1576,12 +1721,12 @@ export function XiangqiPage() {
                           : '空位'
                     }
                   >
-                    {lastMove?.from === index ? (
+                    {shownLast?.from === index ? (
                       <span className="game-xq-last is-from" aria-hidden />
                     ) : null}
-                    {lastMove?.to === index ? (
+                    {shownLast?.to === index ? (
                       <span
-                        key={`last-to-${lastMove.from}-${lastMove.to}`}
+                        key={`last-to-${shownLast.from}-${shownLast.to}`}
                         className="game-xq-last is-to"
                         aria-hidden
                       />
@@ -1631,61 +1776,80 @@ export function XiangqiPage() {
             </div>
           </div>
 
-          {showRecord ? <XiangqiRecord rows={record} /> : null}
+          {recordShown ? <XiangqiRecord rows={record} /> : null}
 
           <div className="game-gomoku-foot game-xq-foot">
-            <div className="game-gomoku-toolbar">
-              <div className="game-xq-tools">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={showRecord}
-                  className="game-xq-record-toggle"
-                  onClick={toggleRecord}
-                >
-                  <span className="game-xq-switch" aria-hidden />
-                  棋谱
+            {sandbox ? (
+              <div className="game-xq-sandbox-bar" role="toolbar" aria-label="沙盘操作">
+                <button type="button" className="game-xq-record-toggle" disabled={!sandbox.moves.length} onClick={undoSandbox}>
+                  退一步
                 </button>
-                {solo && !spectating ? (
-                  <button
-                    type="button"
-                    className="game-xq-record-toggle game-xq-opening-toggle"
-                    aria-expanded={openingOpen}
-                    onClick={() => setOpeningOpen((open) => !open)}
-                  >
-                    电脑 · {xiangqiOpeningName(xiangqiOpeningForSide(opening, mySide))}
+                <button type="button" className="game-xq-record-toggle" disabled={!sandbox.moves.length} onClick={resetSandbox}>
+                  重推
+                </button>
+                {liveChanged ? (
+                  <button type="button" className="game-xq-record-toggle" onClick={openSandbox}>
+                    按实战重推
                   </button>
                 ) : null}
+                <button type="button" className="game-btn game-btn-ghost game-btn-sm" onClick={() => setSandbox(null)}>
+                  退出沙盘
+                </button>
               </div>
-              {phase === 'play' || (solo && phase === 'done' && !spectating) ? (
-                <div className="game-gomoku-actions">
+            ) : (
+              <div className="game-gomoku-toolbar">
+                <div className="game-xq-tools">
                   <button
                     type="button"
-                    className="game-btn game-btn-ghost game-btn-sm"
-                    disabled={!canAskUndo}
-                    onClick={requestUndo}
+                    role="switch"
+                    aria-checked={showRecord}
+                    className="game-xq-record-toggle"
+                    onClick={toggleRecord}
                   >
-                    {undoAsk === 'waiting' ? '悔棋中…' : '悔棋'}
+                    <span className="game-xq-switch" aria-hidden />
+                    棋谱
                   </button>
-                  {phase === 'play' ? (
+                  {solo && !spectating ? (
                     <button
                       type="button"
-                      className="game-btn game-btn-danger game-btn-sm"
-                      disabled={!canResign}
-                      onClick={requestResign}
+                      className="game-xq-record-toggle game-xq-opening-toggle"
+                      aria-expanded={openingOpen}
+                      onClick={() => setOpeningOpen((open) => !open)}
                     >
-                      认输
+                      电脑 · {xiangqiOpeningName(xiangqiOpeningForSide(opening, mySide))}
                     </button>
                   ) : null}
                 </div>
-              ) : null}
-            </div>
+                {phase === 'play' || (solo && phase === 'done' && !spectating) ? (
+                  <div className="game-gomoku-actions">
+                    <button
+                      type="button"
+                      className="game-btn game-btn-ghost game-btn-sm"
+                      disabled={!canAskUndo}
+                      onClick={requestUndo}
+                    >
+                      {undoAsk === 'waiting' ? '悔棋中…' : '悔棋'}
+                    </button>
+                    {phase === 'play' ? (
+                      <button
+                        type="button"
+                        className="game-btn game-btn-danger game-btn-sm"
+                        disabled={!canResign}
+                        onClick={requestResign}
+                      >
+                        认输
+                      </button>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            )}
 
-            {solo && openingOpen ? (
+            {solo && openingOpen && !sandbox ? (
               <XiangqiRestartSetup opening={opening} side={soloSide} onStart={restartSolo} />
             ) : null}
 
-            {quietWarning && !undoAsk && !moveHint ? (
+            {quietWarning && !undoAsk && !moveHint && !sandbox ? (
               <p className="game-xq-threat-hint game-xq-quiet-hint" role="status">
                 已连续 {quietWarning} 步未吃子，{XIANGQI_QUIET_DRAW} 步仍未吃子将判和
               </p>
@@ -1697,7 +1861,7 @@ export function XiangqiPage() {
               </p>
             ) : null}
 
-            {phase === 'done' && over ? (
+            {phase === 'done' && over && !sandbox ? (
               <div className="game-gomoku-end">
                 {winner ? (
                   <XiangqiSettle
