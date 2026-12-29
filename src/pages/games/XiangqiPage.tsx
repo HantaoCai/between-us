@@ -84,7 +84,7 @@ const RULE =
   '红先黑后。将死或困毙对方获胜。长将、长捉违例，须变着。同一局面出现三次且双方都没违例时判和。双方连续 80 步没吃子判和。人机悔棋退回自己上一手和对方应着。双人自己走完可申请悔棋，需对方同意。可认输。'
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
-const PIECE_CACHE = 'v=kai-shuai1'
+const PIECE_CACHE = 'v=kai-jiang2'
 const PIECE_ORDER = 'rncabpk'
 const RECORD_KEY = 'between-us:xiangqi-record'
 

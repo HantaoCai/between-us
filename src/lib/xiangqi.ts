@@ -27,7 +27,7 @@ export const PIECE_LABEL: Record<XiangqiPiece, string> = {
   rr: '俥',
   rc: '炮',
   rp: '兵',
-  bk: '将',
+  bk: '將',
   ba: '士',
   bb: '象',
   bn: '馬',
