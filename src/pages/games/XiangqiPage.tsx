@@ -24,6 +24,7 @@ import {
   pieceSide,
   quietMoveCount,
   XIANGQI_QUIET_DRAW,
+  xiangqiRepeatVerdict,
   sideForPlayer,
   soloUndoSteps,
   threatenedPieces,
@@ -68,7 +69,7 @@ import { usePeerGameSession } from '../../lib/usePeerGameSession'
 import { assetUrl } from '../../lib/assetUrl'
 
 const RULE =
-  '红先黑后。将死或困毙对方获胜。双方连续 80 步没吃子判和。人机悔棋退回自己上一手和对方应着。双人自己走完可申请悔棋，需对方同意。可认输。'
+  '红先黑后。将死或困毙对方获胜。同一局面出现三次时，长将、长捉的一方判负，双方都没违例判和。双方连续 80 步没吃子判和。人机悔棋退回自己上一手和对方应着。双人自己走完可申请悔棋，需对方同意。可认输。'
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-shuai1'
@@ -84,7 +85,8 @@ function readShowRecord(): boolean {
 }
 
 type Phase = 'lobby' | 'wait' | 'play' | 'done'
-type EndReason = 'mate' | 'stalemate' | 'resign' | 'draw'
+const END_REASONS = ['mate', 'stalemate', 'resign', 'draw', 'longCheck', 'longChase', 'repeat'] as const
+type EndReason = (typeof END_REASONS)[number]
 type UndoAsk = 'waiting' | 'decide'
 type LastMove = { from: number; to: number }
 type SyncUndo = { by: NoteAbout; from: number; to: number }
@@ -154,15 +156,7 @@ function isSync(raw: Msg): raw is SyncMsg {
   if (!Number.isInteger(msg.seq) || msg.seq < 1) return false
   if (!isAbout(msg.turn) || !isAbout(msg.red)) return false
   if (msg.winner != null && !isAbout(msg.winner)) return false
-  if (
-    msg.endReason != null &&
-    msg.endReason !== 'mate' &&
-    msg.endReason !== 'stalemate' &&
-    msg.endReason !== 'resign' &&
-    msg.endReason !== 'draw'
-  ) {
-    return false
-  }
+  if (msg.endReason != null && !END_REASONS.includes(msg.endReason)) return false
   if (msg.last != null && !isLastMove(msg.last)) return false
   if (!boardFromFlat(msg.cells)) return false
   if (!Array.isArray(msg.moves)) return false
@@ -783,6 +777,20 @@ export function XiangqiPage() {
       setWinner(by)
       endReasonRef.current = outcome
       setEndReason(outcome)
+      setPhase('done')
+      placeLockRef.current = false
+      persistRoom()
+      return true
+    }
+    const verdict = xiangqiRepeatVerdict(next, historyRef.current)
+    if (verdict) {
+      if (verdict.kind !== 'repeat') {
+        const win = verdict.loser === side ? nextWho : by
+        winnerRef.current = win
+        setWinner(win)
+      }
+      endReasonRef.current = verdict.kind
+      setEndReason(verdict.kind)
       setPhase('done')
       placeLockRef.current = false
       persistRoom()
@@ -1623,7 +1631,9 @@ export function XiangqiPage() {
                     <p className="game-gomoku-settle-eyebrow">本局落幕</p>
                     <p className="game-gomoku-settle-title">和棋</p>
                     <p className="game-gomoku-settle-hint">
-                      双方连续 {XIANGQI_QUIET_DRAW} 步未吃子，判和
+                      {endReason === 'repeat'
+                        ? '同一局面重复三次，双方都没违例，判和'
+                        : `双方连续 ${XIANGQI_QUIET_DRAW} 步未吃子，判和`}
                     </p>
                   </div>
                 )}
@@ -1864,26 +1874,31 @@ function XiangqiSettle({
   mateName: string
 }) {
   const side = sideLabel(winnerSide)
-  const title =
-    endReason === 'resign'
-      ? iWon
-        ? '对手认输'
-        : '中盘认输'
-      : endReason === 'stalemate'
-        ? '困毙'
-        : mateName
-  const hint =
-    endReason === 'resign'
-      ? iWon
-        ? `${loserName}认输，这盘归你`
-        : `你认输了，${winnerName}获胜`
-      : endReason === 'stalemate'
+  const foul = endReason === 'longCheck' ? '长将违例' : endReason === 'longChase' ? '长捉违例' : ''
+  const title = foul
+    ? foul
+    : endReason === 'resign'
         ? iWon
-          ? `${side}困毙对方，这盘归你`
-          : `${winnerName}的${side}困毙了你`
-        : iWon
-          ? `${side}将死对方，这盘归你`
-          : `${winnerName}的${side}将死了你`
+          ? '对手认输'
+          : '中盘认输'
+        : endReason === 'stalemate'
+          ? '困毙'
+          : mateName
+  const hint = foul
+    ? iWon
+      ? `${loserName}不变着，这盘归你`
+      : `你一直不变着，${winnerName}获胜`
+    : endReason === 'resign'
+        ? iWon
+          ? `${loserName}认输，这盘归你`
+          : `你认输了，${winnerName}获胜`
+        : endReason === 'stalemate'
+          ? iWon
+            ? `${side}困毙对方，这盘归你`
+            : `${winnerName}的${side}困毙了你`
+          : iWon
+            ? `${side}将死对方，这盘归你`
+            : `${winnerName}的${side}将死了你`
 
   return (
     <div

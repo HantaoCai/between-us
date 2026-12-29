@@ -8,6 +8,9 @@ import {
   quietMoveCount,
   XIANGQI_QUIET_DRAW,
   sideForPlayer,
+  pieceSide,
+  repeatsPosition,
+  xiangqiRepeatVerdict,
   undoPlayed,
   type XiangqiBoard,
   type XiangqiPlayed,
@@ -22,12 +25,13 @@ type BotState = {
   turn: NoteAbout
   red: NoteAbout
   winner: NoteAbout | null
-  endReason: 'mate' | 'stalemate' | 'resign' | 'draw' | null
+  endReason: (typeof END_REASONS)[number] | null
   history: XiangqiPlayed[]
   last: { from: number; to: number } | null
 }
 
 const MAX_MOVE_ATTEMPTS = 3
+const END_REASONS = ['mate', 'stalemate', 'resign', 'draw', 'longCheck', 'longChase', 'repeat'] as const
 
 function freshState(red: NoteAbout, seq: number): BotState {
   return {
@@ -84,6 +88,14 @@ export function createXiangqiBotDriver(opts: {
       state.endReason = outcome
       return true
     }
+    const verdict = xiangqiRepeatVerdict(state.board, state.history)
+    if (verdict) {
+      state.endReason = verdict.kind
+      if (verdict.kind !== 'repeat') {
+        state.winner = verdict.loser === side ? otherAbout(by) : by
+      }
+      return true
+    }
     if (quietMoveCount(state.history) >= XIANGQI_QUIET_DRAW) {
       state.endReason = 'draw'
       return true
@@ -113,7 +125,19 @@ export function createXiangqiBotDriver(opts: {
         if (destroyed || !state || token !== moveToken) return
         if (state.seq !== snapSeq || state.turn !== botWho || state.endReason) return
         const side = sideForPlayer(state.red, botWho)
-        const move = pickXiangqiMove(state.board, side)
+        const snap = state
+        const move = pickXiangqiMove(snap.board, side, {
+          avoid: (m) => {
+            if (!repeatsPosition(snap.board, snap.history, m)) return false
+            const piece = snap.board[m.from]!
+            const verdict = xiangqiRepeatVerdict(applyMove(snap.board, m), [
+              ...snap.history,
+              { ...m, piece, captured: null },
+            ])
+            // 对方违例判负时照走，其余重复局面避开
+            return !verdict || verdict.kind === 'repeat' || verdict.loser === pieceSide(piece)
+          },
+        })
         if (!move) {
           peerLog('人机象棋无着可走')
           return
@@ -235,13 +259,7 @@ export function createXiangqiBotDriver(opts: {
         turn: msg.turn,
         red: msg.red,
         winner: isAbout(msg.winner) ? msg.winner : null,
-        endReason:
-          msg.endReason === 'mate' ||
-          msg.endReason === 'stalemate' ||
-          msg.endReason === 'resign' ||
-          msg.endReason === 'draw'
-            ? msg.endReason
-            : null,
+        endReason: END_REASONS.find((reason) => reason === msg.endReason) ?? null,
         history,
         last:
           msg.last &&

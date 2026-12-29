@@ -132,7 +132,7 @@ export type SavedXiangqi = {
   turn: NoteAbout
   red: NoteAbout
   winner: NoteAbout | null
-  endReason: 'mate' | 'stalemate' | 'resign' | 'draw' | null
+  endReason: 'mate' | 'stalemate' | 'resign' | 'draw' | 'longCheck' | 'longChase' | 'repeat' | null
   last: { from: number; to: number } | null
   moves: SavedXiangqiMove[]
   firstRed: NoteAbout
@@ -368,6 +368,16 @@ function isSavedXiangqiMove(value: unknown): value is SavedXiangqiMove {
   return isSavedXiangqiPiece(m.captured)
 }
 
+const XIANGQI_END_REASONS = new Set<string>([
+  'mate',
+  'stalemate',
+  'resign',
+  'draw',
+  'longCheck',
+  'longChase',
+  'repeat',
+])
+
 export function isSavedXiangqi(value: unknown): value is SavedXiangqi {
   if (!value || typeof value !== 'object') return false
   const g = value as SavedXiangqi
@@ -376,15 +386,7 @@ export function isSavedXiangqi(value: unknown): value is SavedXiangqi {
   if (!g.cells.every(isSavedXiangqiPiece)) return false
   if (!isAbout(g.turn) || !isAbout(g.red) || !isAbout(g.firstRed)) return false
   if (g.winner != null && !isAbout(g.winner)) return false
-  if (
-    g.endReason != null &&
-    g.endReason !== 'mate' &&
-    g.endReason !== 'stalemate' &&
-    g.endReason !== 'resign' &&
-    g.endReason !== 'draw'
-  ) {
-    return false
-  }
+  if (g.endReason != null && !XIANGQI_END_REASONS.has(g.endReason)) return false
   if (g.last != null) {
     if (!g.last || typeof g.last !== 'object') return false
     if (!isXiangqiIndex(g.last.from) || !isXiangqiIndex(g.last.to)) return false

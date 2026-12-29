@@ -18,6 +18,8 @@ import {
   moveTradeLoss,
   pieceAttacks,
   quietMoveCount,
+  repeatsPosition,
+  xiangqiRepeatVerdict,
   XIANGQI_QUIET_DRAW,
   soloUndoSteps,
   threatenedPieces,
@@ -309,6 +311,49 @@ describe('xiangqi check and ending', () => {
         to: xiangqiIndex(7, 4),
       }),
     ).toBe('炮二平五')
+  })
+})
+
+describe('xiangqi repetition', () => {
+  function play(spots: Array<[number, number, XiangqiPiece]>, cycle: number[][]) {
+    let board = emptyXiangqiBoard()
+    for (const [row, col, piece] of spots) put(board, row, col, piece)
+    const history: XiangqiPlayed[] = []
+    for (let n = 0; n < 8; n++) {
+      const [r1, c1, r2, c2] = cycle[n % cycle.length]!
+      const move = { from: xiangqiIndex(r1!, c1!), to: xiangqiIndex(r2!, c2!) }
+      expect(canMove(board, n % 2 === 0 ? 'red' : 'black', move)).toBe(true)
+      expect(repeatsPosition(board, history, move)).toBe(n === 7)
+      const res = playMove(board, move)!
+      board = res.board
+      history.push(res.played)
+      if (n < 7) expect(xiangqiRepeatVerdict(board, history)).toBeNull()
+    }
+    return xiangqiRepeatVerdict(board, history)
+  }
+
+  it('rules perpetual check against the checking side', () => {
+    const verdict = play(
+      [[0, 4, 'bk'], [9, 3, 'rk'], [8, 3, 'ra'], [5, 3, 'rr']],
+      [[5, 3, 5, 4], [0, 4, 0, 3], [5, 4, 5, 3], [0, 3, 0, 4]],
+    )
+    expect(verdict).toEqual({ kind: 'longCheck', loser: 'red' })
+  })
+
+  it('rules perpetual chase against the chasing side', () => {
+    const verdict = play(
+      [[0, 4, 'bk'], [9, 3, 'rk'], [5, 0, 'rr'], [3, 2, 'bn']],
+      [[5, 0, 3, 0], [3, 2, 5, 3], [3, 0, 5, 0], [5, 3, 3, 2]],
+    )
+    expect(verdict).toEqual({ kind: 'longChase', loser: 'red' })
+  })
+
+  it('draws a harmless threefold repetition', () => {
+    const verdict = play(
+      [[0, 4, 'bk'], [9, 3, 'rk'], [9, 0, 'rr']],
+      [[9, 0, 8, 0], [0, 4, 1, 4], [8, 0, 9, 0], [1, 4, 0, 4]],
+    )
+    expect(verdict).toEqual({ kind: 'repeat' })
   })
 })
 

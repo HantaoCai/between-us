@@ -577,6 +577,110 @@ export function isMajorPiece(piece: XiangqiPiece): boolean {
   return MAJOR_HANG_KINDS.has(pieceKind(piece))
 }
 
+export type XiangqiRepeatVerdict =
+  | { kind: 'longCheck' | 'longChase'; loser: XiangqiSide }
+  | { kind: 'repeat' }
+
+/** side 能靠吃子获利的对方棋子；将帅和兵卒去捉、捉未过河兵都不算 */
+function chaseTargets(board: XiangqiBoard, side: XiangqiSide): Set<number> {
+  const out = new Set<number>()
+  for (let to = 0; to < board.length; to++) {
+    const target = board[to]
+    if (!target || pieceSide(target) === side || pieceKind(target) === 'k') continue
+    const from = cheapestCapture(board, side, to)
+    if (from < 0) continue
+    const attacker = pieceKind(board[from]!)
+    if (attacker === 'k' || attacker === 'p') continue
+    if (pieceKind(target) === 'p' && !crossedRiver(pieceSide(target), xiangqiRowCol(to).row)) continue
+    // 互吃同值子算兑
+    if (nextLoss(board, from, to, side) <= 0) continue
+    out.add(to)
+  }
+  return out
+}
+
+function nextLoss(board: XiangqiBoard, from: number, to: number, side: XiangqiSide): number {
+  const next = applyMove(board, { from, to })
+  return TRADE_VALUE[pieceKind(board[to]!)] - exchangeGain(next, otherSide(side), to)
+}
+
+function isChase(before: XiangqiBoard, played: XiangqiPlayed, after: XiangqiBoard): boolean {
+  const side = pieceSide(played.piece)
+  const had = chaseTargets(before, side)
+  return [...chaseTargets(after, side)].some((to) => !had.has(to))
+}
+
+function boardKey(board: XiangqiBoard): string {
+  return board.map((p) => p ?? '--').join('')
+}
+
+/** 同一局面第三次出现时判定长将、长捉或重复和棋 */
+export function xiangqiRepeatVerdict(
+  board: XiangqiBoard,
+  history: readonly XiangqiPlayed[],
+): XiangqiRepeatVerdict | null {
+  const quiet = quietMoveCount(history)
+  if (quiet < 8) return null
+  const key = boardKey(board)
+  const boards: XiangqiBoard[] = [board]
+  let hits = 1
+  for (let i = 0; i < quiet; i++) {
+    const before = undoPlayed(boards[i]!, history[history.length - 1 - i]!)
+    boards.push(before)
+    if (i % 2 === 1 && boardKey(before) === key && ++hits === 3) break
+  }
+  if (hits < 3) return null
+
+  const span = boards.length - 1
+  const tally = {
+    red: { moves: 0, checks: 0, attacks: 0 },
+    black: { moves: 0, checks: 0, attacks: 0 },
+  }
+  for (let i = 0; i < span; i++) {
+    const played = history[history.length - 1 - i]!
+    const side = pieceSide(played.piece)
+    const t = tally[side]
+    t.moves++
+    const after = boards[i]!
+    if (isInCheck(after, otherSide(side))) {
+      t.checks++
+      t.attacks++
+    } else if (isChase(boards[i + 1]!, played, after)) {
+      t.attacks++
+    }
+  }
+  for (const side of ['red', 'black'] as const) {
+    const me = tally[side]
+    const them = tally[otherSide(side)]
+    if (me.checks === me.moves && them.checks < them.moves) return { kind: 'longCheck', loser: side }
+  }
+  for (const side of ['red', 'black'] as const) {
+    const me = tally[side]
+    const them = tally[otherSide(side)]
+    if (me.attacks === me.moves && them.attacks < them.moves) return { kind: 'longChase', loser: side }
+  }
+  return { kind: 'repeat' }
+}
+
+/** 这一步走完，局面是否第三次重复 */
+export function repeatsPosition(
+  board: XiangqiBoard,
+  history: readonly XiangqiPlayed[],
+  move: XiangqiMove,
+): boolean {
+  if (board[move.to]) return false
+  const quiet = quietMoveCount(history)
+  if (quiet < 7) return false
+  const key = boardKey(applyMove(board, move))
+  let prev = board
+  let hits = 0
+  for (let i = 0; i < quiet; i++) {
+    prev = undoPlayed(prev, history[history.length - 1 - i]!)
+    if (i % 2 === 0 && boardKey(prev) === key && ++hits === 2) return true
+  }
+  return false
+}
+
 /** 当前行棋方的局面：将军 / 将死 / 困毙 */
 export function boardOutcome(
   board: XiangqiBoard,

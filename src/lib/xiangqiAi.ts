@@ -175,9 +175,16 @@ function searchRoot(
 export function pickXiangqiMove(
   board: XiangqiBoard,
   side: XiangqiSide,
-  opts?: { depth?: number; nodeCap?: number; timeMs?: number },
+  opts?: {
+    depth?: number
+    nodeCap?: number
+    timeMs?: number
+    avoid?: (move: XiangqiMove) => boolean
+  },
 ): XiangqiMove | null {
-  const moves = legalMoves(board, side)
+  const all = legalMoves(board, side)
+  const allowed = opts?.avoid ? all.filter((move) => !opts.avoid!(move)) : all
+  const moves = allowed.length > 0 ? allowed : all
   if (moves.length === 0) return null
   if (moves.length === 1) return moves[0]!
 
