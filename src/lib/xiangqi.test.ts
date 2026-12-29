@@ -279,6 +279,18 @@ describe('xiangqi check and ending', () => {
     expect(threatenedPieces(board, 'red').has(xiangqiIndex(7, 3))).toBe(false)
   })
 
+  it('skips rooted pieces that can be recaptured', () => {
+    expect(threatenedPieces(initialXiangqiBoard(), 'red').size).toBe(0)
+    const board = emptyXiangqiBoard()
+    put(board, 0, 3, 'bk')
+    put(board, 9, 5, 'rk')
+    put(board, 5, 4, 'bn')
+    put(board, 7, 3, 'rn')
+    expect(threatenedPieces(board, 'red').has(xiangqiIndex(7, 3))).toBe(true)
+    put(board, 7, 0, 'rr')
+    expect(threatenedPieces(board, 'red').has(xiangqiIndex(7, 3))).toBe(false)
+  })
+
   it('writes JJ-style notation for a cannon shift', () => {
     const board = initialXiangqiBoard()
     expect(

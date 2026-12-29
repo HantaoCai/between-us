@@ -1296,9 +1296,11 @@ export function XiangqiPage() {
   }
 
   const threats = useMemo(() => {
-    if (phase !== 'play' || !(mine || spectating)) return new Map<number, number[]>()
+    if (phase !== 'play' || moveCount === 0 || !(mine || spectating)) {
+      return new Map<number, number[]>()
+    }
     return threatenedPieces(board, turnSide)
-  }, [phase, mine, spectating, board, turnSide])
+  }, [phase, moveCount, mine, spectating, board, turnSide])
 
   const threatList = [...threats.keys()]
     .map((at) => board[at]!)

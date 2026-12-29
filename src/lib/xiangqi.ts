@@ -538,7 +538,7 @@ export function hangRiskByTargets(
   return out
 }
 
-/** side 一方正被对方攻击的棋子（将帅除外）：被攻击格 → 攻击它的子所在格 */
+/** side 一方正被攻击且无根的棋子（将帅除外）：被攻击格 → 攻击它的子所在格 */
 export function threatenedPieces(board: XiangqiBoard, side: XiangqiSide): Map<number, number[]> {
   const out = new Map<number, number[]>()
   const enemy = otherSide(side)
@@ -555,6 +555,11 @@ export function threatenedPieces(board: XiangqiBoard, side: XiangqiSide): Map<nu
       if (list) list.push(from)
       else out.set(move.to, [from])
     }
+  }
+  // 有根：对方用最便宜的子吃过来后，己方还能吃回
+  for (const [to] of out) {
+    const from = cheapestCapture(board, enemy, to)
+    if (cheapestCapture(applyMove(board, { from, to }), side, to) >= 0) out.delete(to)
   }
   return out
 }
