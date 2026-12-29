@@ -4367,6 +4367,36 @@ a.game-lobby-ghost {
   color: #126b50;
 }
 
+.game-xq-advice-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.game-xq-advice-levels {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  color: var(--ink-soft);
+}
+
+.game-xq-advice-levels button {
+  padding: 0.08rem 0.5rem;
+  border: 1px solid rgba(21, 122, 92, 0.4);
+  border-radius: 999px;
+  background: none;
+  color: #126b50;
+  cursor: pointer;
+}
+
+.game-xq-advice-levels button[aria-pressed='true'] {
+  border-color: #126b50;
+  background: rgba(21, 122, 92, 0.18);
+  font-weight: 700;
+}
+
 .game-xq-advice b {
   font-family: 'Kaiti SC', STKaiti, KaiTi, 'Songti SC', serif;
   font-size: 1rem;
@@ -4432,6 +4462,13 @@ a.game-lobby-ghost {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.4rem;
+  margin-bottom: 0.75rem;
+}
+
+.game-xq-level-list {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.3rem;
   margin-bottom: 0.75rem;
 }
 
@@ -4595,7 +4632,8 @@ a.game-lobby-ghost {
     line-height: 1.2;
   }
 
-  .game-xq-opening .game-xq-side-list {
+  .game-xq-opening .game-xq-side-list,
+  .game-xq-opening .game-xq-level-list {
     margin-bottom: 0.4rem;
   }
 

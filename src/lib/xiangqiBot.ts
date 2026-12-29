@@ -8,16 +8,15 @@ import {
   quietMoveCount,
   XIANGQI_QUIET_DRAW,
   sideForPlayer,
-  pieceSide,
-  repeatsPosition,
-  xiangqiFoulMove,
   xiangqiRepeatVerdict,
   undoPlayed,
   type XiangqiBoard,
   type XiangqiPlayed,
   type XiangqiSide,
 } from './xiangqi'
+import { pikafishMove, warmPikafish, xiangqiMoveAvoider } from './pikafish'
 import { pickXiangqiMove } from './xiangqiAi'
+import { readXiangqiLevel } from './xiangqiLevel'
 import {
   chooseXiangqiOpening,
   readXiangqiOpening,
@@ -68,6 +67,7 @@ export function createXiangqiBotDriver(opts: {
   playerWho: NoteAbout
 }): BotDriver {
   const botWho = opts.botWho
+  warmPikafish()
   let state: BotState | null = null
   let thinking = false
   let destroyed = false
@@ -135,28 +135,23 @@ export function createXiangqiBotDriver(opts: {
     const delay =
       attempt === 0 ? 420 + Math.floor(Math.random() * 380) : 180 + attempt * 100
 
-    window.setTimeout(() => {
+    window.setTimeout(async () => {
       let shouldRetry = false
+      const stale = () => destroyed || !state || token !== moveToken || state.seq !== snapSeq || state.turn !== botWho
       try {
-        if (destroyed || !state || token !== moveToken) return
-        if (state.seq !== snapSeq || state.turn !== botWho || state.endReason) return
+        if (stale() || !state || state.endReason) return
         const side = sideForPlayer(state.red, botWho)
         const snap = state
         const plan = bookMove(snap, side)
-        const move = pickXiangqiMove(snap.board, side, {
+        const move = await pikafishMove(snap.board, side, snap.history, {
           ...plan,
-          avoid: (m) => {
-            if (xiangqiFoulMove(snap.board, snap.history, m)) return true
-            if (!repeatsPosition(snap.board, snap.history, m)) return false
-            const piece = snap.board[m.from]!
-            const verdict = xiangqiRepeatVerdict(applyMove(snap.board, m), [
-              ...snap.history,
-              { ...m, piece, captured: null },
-            ])
-            // 对方要变着时可以照走，其余重复局面避开
-            return !verdict || verdict.kind === 'repeat' || verdict.loser === pieceSide(piece)
-          },
-        })
+          level: readXiangqiLevel('bot'),
+          cancelled: stale,
+        }).catch(() => (stale() ? null : pickXiangqiMove(snap.board, side, {
+          ...plan,
+          avoid: xiangqiMoveAvoider(snap.board, snap.history),
+        })))
+        if (stale()) return
         if (!move) {
           peerLog('人机象棋无着可走')
           return

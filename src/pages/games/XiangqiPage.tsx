@@ -46,7 +46,15 @@ import {
 } from '../../lib/xiangqi'
 import { xiangqiMateName } from '../../lib/xiangqiMate'
 import { boardAfterMoves } from '../../lib/xiangqiAdvice'
+import { isPikafishReady } from '../../lib/pikafish'
 import { useXiangqiAdvice } from '../../lib/useXiangqiAdvice'
+import {
+  readXiangqiLevel,
+  saveXiangqiLevel,
+  XIANGQI_LEVELS,
+  xiangqiLevel,
+  type XiangqiLevelId,
+} from '../../lib/xiangqiLevel'
 import {
   readXiangqiOpening,
   readXiangqiSoloSide,
@@ -229,6 +237,8 @@ export function XiangqiPage() {
   const [opening, setOpening] = useState(() => xiangqiOpeningForSide(readXiangqiOpening(), readXiangqiSoloSide()))
   const [openingOpen, setOpeningOpen] = useState(false)
   const [soloSide, setSoloSide] = useState(readXiangqiSoloSide)
+  const [botLevel, setBotLevel] = useState(() => readXiangqiLevel('bot'))
+  const [adviceLevel, setAdviceLevel] = useState(() => readXiangqiLevel('advice'))
   const [selected, setSelected] = useState<number | null>(null)
   const [sandbox, setSandbox] = useState<Sandbox | null>(null)
   const [blunderFlash, setBlunderFlash] = useState<number | null>(null)
@@ -1093,7 +1103,13 @@ export function XiangqiPage() {
     if (allowed !== opening) pickOpening(allowed)
   }
 
-  function restartSolo(nextOpening: XiangqiOpeningId, nextSide: XiangqiSide) {
+  function pickBotLevel(id: XiangqiLevelId) {
+    saveXiangqiLevel('bot', id)
+    setBotLevel(id)
+  }
+
+  function restartSolo(nextOpening: XiangqiOpeningId, nextSide: XiangqiSide, nextLevel: XiangqiLevelId) {
+    pickBotLevel(nextLevel)
     pickOpening(nextOpening)
     pickSoloSide(nextSide)
     setOpeningOpen(false)
@@ -1487,9 +1503,20 @@ export function XiangqiPage() {
       advice.cancel()
       return
     }
+    runAdvice(adviceLevel)
+  }
+
+  function pickAdviceLevel(id: XiangqiLevelId) {
+    if (id === adviceLevel) return
+    saveXiangqiLevel('advice', id)
+    setAdviceLevel(id)
+    if (canAdvise) runAdvice(id)
+  }
+
+  function runAdvice(level: XiangqiLevelId) {
     const lead = sandbox ? [...sandbox.baseMoves, ...sandbox.moves] : history
     const asked = shown
-    advice.ask(lead, (move) => {
+    advice.ask(lead, level, (move) => {
       if (sandbox) {
         setSandbox((cur) => (cur && cur.board === asked ? { ...cur, selected: move.from } : cur))
       } else {
@@ -1636,6 +1663,8 @@ export function XiangqiPage() {
                   side={soloSide}
                   onOpening={pickOpening}
                   onSide={pickSoloSide}
+                  level={botLevel}
+                  onLevel={pickBotLevel}
                 />
               ) : null}
               <button
@@ -1930,7 +1959,7 @@ export function XiangqiPage() {
                       aria-expanded={openingOpen}
                       onClick={() => setOpeningOpen((open) => !open)}
                     >
-                      电脑 · {xiangqiOpeningName(xiangqiOpeningForSide(opening, mySide))}
+                      {xiangqiLevel(botLevel).name} · {xiangqiOpeningName(xiangqiOpeningForSide(opening, mySide))}
                     </button>
                   ) : null}
                 </div>
@@ -1960,25 +1989,40 @@ export function XiangqiPage() {
             )}
 
             {solo && openingOpen && !sandbox ? (
-              <XiangqiRestartSetup opening={opening} side={soloSide} onStart={restartSolo} />
+              <XiangqiRestartSetup opening={opening} side={soloSide} level={botLevel} onStart={restartSolo} />
             ) : null}
 
             {adviceNow ? (
-              <div className="game-xq-advice" role="status" aria-live="polite">
-                {adviceNow.thinking ? (
-                  <span>AI 正在想…</span>
-                ) : adviceMove ? (
-                  <>
-                    <span>
-                      AI 支招{sandbox ? ` · ${sideLabel(shownSide)}` : ''}：<b>{formatMove(shown, adviceMove)}</b>
-                    </span>
-                    <button type="button" onClick={followAdvice}>
-                      照着走
+              <div className="game-xq-advice-box">
+                <div className="game-xq-advice" role="status" aria-live="polite">
+                  {adviceNow.thinking ? (
+                    <span>{isPikafishReady() ? '皮卡鱼正在想…' : '正在载入皮卡鱼…'}</span>
+                  ) : adviceMove ? (
+                    <>
+                      <span>
+                        AI 支招{sandbox ? ` · ${sideLabel(shownSide)}` : ''}：<b>{formatMove(shown, adviceMove)}</b>
+                      </span>
+                      <button type="button" onClick={followAdvice}>
+                        照着走
+                      </button>
+                    </>
+                  ) : (
+                    <span>皮卡鱼这会儿没想出好棋</span>
+                  )}
+                </div>
+                <div className="game-xq-advice-levels" role="group" aria-label="支招等级">
+                  <span>支招等级</span>
+                  {XIANGQI_LEVELS.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      aria-pressed={adviceLevel === l.id}
+                      onClick={() => pickAdviceLevel(l.id)}
+                    >
+                      {l.name}
                     </button>
-                  </>
-                ) : (
-                  <span>AI 这会儿没想出好棋</span>
-                )}
+                  ))}
+                </div>
               </div>
             ) : null}
 
@@ -2407,24 +2451,29 @@ function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
 function XiangqiRestartSetup({
   opening: initialOpening,
   side: initialSide,
+  level: initialLevel,
   onStart,
 }: {
   opening: XiangqiOpeningId
   side: XiangqiSide
-  onStart: (opening: XiangqiOpeningId, side: XiangqiSide) => void
+  level: XiangqiLevelId
+  onStart: (opening: XiangqiOpeningId, side: XiangqiSide, level: XiangqiLevelId) => void
 }) {
   const [opening, setOpening] = useState(initialOpening)
   const [side, setSide] = useState(initialSide)
+  const [level, setLevel] = useState(initialLevel)
   return (
     <XiangqiSetup
       opening={opening}
       side={side}
+      level={level}
+      onLevel={setLevel}
       onOpening={setOpening}
       onSide={(next) => {
         setSide(next)
         setOpening((id) => xiangqiOpeningForSide(id, next))
       }}
-      onStart={() => onStart(opening, side)}
+      onStart={() => onStart(opening, side, level)}
     />
   )
 }
@@ -2445,10 +2494,14 @@ function XiangqiSetup({
   side,
   onOpening,
   onSide,
+  level,
+  onLevel,
   onStart,
 }: {
   opening: XiangqiOpeningId
   side: XiangqiSide
+  level: XiangqiLevelId
+  onLevel: (id: XiangqiLevelId) => void
   onOpening: (id: XiangqiOpeningId) => void
   onSide: (side: XiangqiSide) => void
   onStart?: () => void
@@ -2484,6 +2537,23 @@ function XiangqiSetup({
           >
             <span>我执{s === 'red' ? '红 · 先手' : '黑 · 后手'}</span>
             <small>电脑执{s === 'red' ? '黑后走' : '红先走'}</small>
+          </button>
+        ))}
+      </div>
+      <p className="game-xq-opening-hint" id="xq-bot-level">
+        电脑难度（皮卡鱼）
+      </p>
+      <div className="game-xq-level-list" role="group" aria-labelledby="xq-bot-level">
+        {XIANGQI_LEVELS.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            aria-pressed={level === l.id}
+            className="game-xq-opening-item"
+            onClick={() => onLevel(l.id)}
+          >
+            <span>{l.name}</span>
+            <small>{l.hint}</small>
           </button>
         ))}
       </div>
