@@ -17,6 +17,7 @@ import {
   moveLeavesPieceHung,
   pieceAttacks,
   soloUndoSteps,
+  threatenedPieces,
   xiangqiIndex,
   xiangqiRecord,
   type XiangqiBoard,
@@ -236,6 +237,20 @@ describe('xiangqi check and ending', () => {
       { round: 2, red: '傌二进三', black: null },
     ])
     expect(xiangqiRecord(initialXiangqiBoard(), [])).toEqual([])
+  })
+
+  it('finds own pieces inside an enemy attack range', () => {
+    const board = emptyXiangqiBoard()
+    put(board, 0, 3, 'bk')
+    put(board, 9, 5, 'rk')
+    put(board, 5, 4, 'bn')
+    put(board, 7, 3, 'rr')
+    put(board, 7, 0, 'rc')
+    const threats = threatenedPieces(board, 'red')
+    expect(threats.get(xiangqiIndex(7, 3))).toEqual([xiangqiIndex(5, 4)])
+    expect(threats.has(xiangqiIndex(7, 0))).toBe(false)
+    put(board, 6, 4, 'rp')
+    expect(threatenedPieces(board, 'red').has(xiangqiIndex(7, 3))).toBe(false)
   })
 
   it('writes JJ-style notation for a cannon shift', () => {

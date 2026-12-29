@@ -3980,6 +3980,86 @@ a.game-lobby-ghost {
   }
 }
 
+.game-xq-threat-lines {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.game-xq-threat-lines line {
+  stroke: rgba(225, 29, 72, 0.55);
+  stroke-width: 0.05;
+  stroke-dasharray: 0.12 0.1;
+  stroke-linecap: round;
+}
+
+.game-xq-threat {
+  position: absolute;
+  inset: -2%;
+  z-index: 5;
+  border-radius: 50%;
+  border: 2px solid rgba(217, 119, 6, 0.85);
+  pointer-events: none;
+}
+
+.game-xq-threat.is-major {
+  border-color: #e11d48;
+  animation: xq-threat-pulse 0.9s ease-in-out infinite alternate;
+}
+
+.game-xq-threat::after {
+  content: '!';
+  position: absolute;
+  top: -8%;
+  right: -8%;
+  width: 34%;
+  height: 34%;
+  min-width: 11px;
+  min-height: 11px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #d97706;
+  box-shadow: 0 0 0 1.5px #fff8e8;
+  color: #fff;
+  font-size: clamp(8px, 0.6rem, 11px);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.game-xq-threat.is-major::after {
+  background: #e11d48;
+}
+
+@keyframes xq-threat-pulse {
+  from {
+    box-shadow: 0 0 0 1px rgba(225, 29, 72, 0.2);
+  }
+  to {
+    box-shadow: 0 0 0 4px rgba(225, 29, 72, 0.28);
+  }
+}
+
+.game-xq-threat-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: #b42318;
+}
+
+.game-xq-foot {
+  justify-content: flex-start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-xq-threat.is-major {
+    animation: none;
+  }
+}
+
 .is-xq-record .game-xq-board {
   width: min(100%, 22.5rem, calc((100dvh - 26rem) * 9 / 10));
 }

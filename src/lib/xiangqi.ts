@@ -490,6 +490,31 @@ export function hangRiskByTargets(
   return out
 }
 
+/** side 一方正被对方攻击的棋子（将帅除外）：被攻击格 → 攻击它的子所在格 */
+export function threatenedPieces(board: XiangqiBoard, side: XiangqiSide): Map<number, number[]> {
+  const out = new Map<number, number[]>()
+  const enemy = otherSide(side)
+  for (let from = 0; from < board.length; from++) {
+    const attacker = board[from]
+    if (!attacker || pieceSide(attacker) !== enemy) continue
+    const moves: XiangqiMove[] = []
+    genPseudoFrom(board, from, moves)
+    for (const move of moves) {
+      const target = board[move.to]
+      if (!target || pieceKind(target) === 'k') continue
+      if (isInCheck(applyMove(board, move), enemy)) continue
+      const list = out.get(move.to)
+      if (list) list.push(from)
+      else out.set(move.to, [from])
+    }
+  }
+  return out
+}
+
+export function isMajorPiece(piece: XiangqiPiece): boolean {
+  return MAJOR_HANG_KINDS.has(pieceKind(piece))
+}
+
 /** 当前行棋方的局面：将军 / 将死 / 困毙 */
 export function boardOutcome(
   board: XiangqiBoard,

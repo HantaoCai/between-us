@@ -18,16 +18,19 @@ import {
   initialXiangqiBoard,
   isInCheck,
   isMajorHangMisstep,
+  isMajorPiece,
   legalMovesFrom,
   PIECE_LABEL,
   pieceSide,
   sideForPlayer,
   soloUndoSteps,
+  threatenedPieces,
   undoPlayed,
   XIANGQI_CELLS,
   XIANGQI_COLS,
   XIANGQI_ROWS,
   xiangqiRecord,
+  xiangqiRowCol,
   type XiangqiBoard,
   type XiangqiPiece,
   type XiangqiPlayed,
@@ -67,6 +70,7 @@ const RULE =
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-shuai1'
+const PIECE_ORDER = 'rncabpk'
 const RECORD_KEY = 'between-us:xiangqi-record'
 
 function readShowRecord(): boolean {
@@ -1291,6 +1295,22 @@ export function XiangqiPage() {
     }
   }
 
+  const threats = useMemo(() => {
+    if (phase !== 'play' || !(mine || spectating)) return new Map<number, number[]>()
+    return threatenedPieces(board, turnSide)
+  }, [phase, mine, spectating, board, turnSide])
+
+  const threatList = [...threats.keys()]
+    .map((at) => board[at]!)
+    .sort((a, b) => PIECE_ORDER.indexOf(a[1]!) - PIECE_ORDER.indexOf(b[1]!))
+  const threatText =
+    threatList.length === 0
+      ? ''
+      : `${spectating ? `${sideLabel(turnSide)}的` : '你的'}${threatList
+          .slice(0, 4)
+          .map((piece) => PIECE_LABEL[piece])
+          .join('、')}${threatList.length > 4 ? `等${threatList.length}子` : ''}下一步可能被吃`
+
   function viewToBoard(view: number): number {
     return flip ? XIANGQI_CELLS - 1 - view : view
   }
@@ -1420,6 +1440,7 @@ export function XiangqiPage() {
             </div>
             <div className="game-xq-grid" role="grid" aria-label="象棋棋盘">
               <XiangqiLines flip={flip} />
+              {threats.size > 0 ? <XiangqiThreats threats={threats} flip={flip} /> : null}
               {Array.from({ length: XIANGQI_CELLS }, (_, view) => {
                 const index = viewToBoard(view)
                 const cell = board[index]
@@ -1428,6 +1449,7 @@ export function XiangqiPage() {
                 const isCapture = isTarget && !!cell
                 const isSelected = selected === index
                 const isBlunderFlash = blunderFlash === index
+                const attackers = threats.get(index)
                 const isLast =
                   !!lastMove && (lastMove.from === index || lastMove.to === index)
                 const kingInCheck =
@@ -1450,6 +1472,11 @@ export function XiangqiPage() {
                       hangRisk === 'major' ? 'is-hang-major' : '',
                       isBlunderFlash ? 'is-blunder-flash' : '',
                     ].join(' ')}
+                    aria-description={
+                      attackers
+                        ? `可能被${attackers.map((at) => PIECE_LABEL[board[at]!]).join('、')}吃掉`
+                        : undefined
+                    }
                     aria-label={
                       cell
                         ? `${pieceSide(cell) === 'red' ? '红' : '黑'}${PIECE_LABEL[cell]}`
@@ -1496,6 +1523,12 @@ export function XiangqiPage() {
                         aria-hidden
                       />
                     ) : null}
+                    {cell && attackers ? (
+                      <span
+                        className={`game-xq-threat${isMajorPiece(cell) ? ' is-major' : ''}`}
+                        aria-hidden
+                      />
+                    ) : null}
                   </button>
                 )
               })}
@@ -1509,7 +1542,7 @@ export function XiangqiPage() {
 
           {showRecord ? <XiangqiRecord rows={record} /> : null}
 
-          <div className="game-gomoku-foot">
+          <div className="game-gomoku-foot game-xq-foot">
             <div className="game-gomoku-toolbar">
               <button
                 type="button"
@@ -1544,6 +1577,12 @@ export function XiangqiPage() {
                 </div>
               ) : null}
             </div>
+
+            {threatText && !undoAsk && !moveHint ? (
+              <p className="game-xq-threat-hint" role="status">
+                {threatText}
+              </p>
+            ) : null}
 
             {phase === 'done' && winner ? (
               <div className="game-gomoku-end">
@@ -1713,6 +1752,29 @@ function PositionMark({ x, y, col }: { x: number; y: number; col: number }) {
         />
       ))}
     </g>
+  )
+}
+
+function XiangqiThreats({ threats, flip }: { threats: Map<number, number[]>; flip: boolean }) {
+  const center = (index: number) => {
+    const { row, col } = xiangqiRowCol(flip ? XIANGQI_CELLS - 1 - index : index)
+    return { x: col + 0.5, y: row + 0.5 }
+  }
+  return (
+    <svg
+      className="game-xq-threat-lines"
+      viewBox={`0 0 ${XIANGQI_COLS} ${XIANGQI_ROWS}`}
+      preserveAspectRatio="none"
+      aria-hidden
+    >
+      {[...threats].flatMap(([to, froms]) =>
+        froms.map((from) => {
+          const a = center(from)
+          const b = center(to)
+          return <line key={`${from}-${to}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+        }),
+      )}
+    </svg>
   )
 }
 
