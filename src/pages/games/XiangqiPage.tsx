@@ -42,6 +42,13 @@ import {
 } from '../../lib/xiangqi'
 import { xiangqiMateName } from '../../lib/xiangqiMate'
 import {
+  readXiangqiOpening,
+  saveXiangqiOpening,
+  XIANGQI_OPENINGS,
+  xiangqiOpeningName,
+  type XiangqiOpeningId,
+} from '../../lib/xiangqiOpening'
+import {
   applyPeerHelloIdentity,
   createPeerAwayHandlers,
   requirePeerOpenForAsk,
@@ -192,6 +199,8 @@ export function XiangqiPage() {
   const [history, setHistory] = useState<XiangqiPlayed[]>([])
   const moveCount = history.length
   const [showRecord, setShowRecord] = useState(readShowRecord)
+  const [opening, setOpening] = useState(readXiangqiOpening)
+  const [openingOpen, setOpeningOpen] = useState(false)
   const [selected, setSelected] = useState<number | null>(null)
   const [blunderFlash, setBlunderFlash] = useState<number | null>(null)
   const [moveHint, setMoveHint] = useState('')
@@ -1039,8 +1048,23 @@ export function XiangqiPage() {
     if (!sessionRef.current?.isHost || !peerWhoRef.current) return
     if (recoveringRef.current) return
     markRecovered()
-    firstRedRef.current = whoRef.current
-    startMatch(whoRef.current)
+    const practice = solo && readXiangqiOpening() !== 'random'
+    const red = practice ? otherAbout(whoRef.current) : whoRef.current
+    firstRedRef.current = red
+    startMatch(red)
+  }
+
+  function pickOpening(id: XiangqiOpeningId) {
+    saveXiangqiOpening(id)
+    setOpening(id)
+    setOpeningOpen(false)
+    if (!inMatch || id === 'random') return
+    placeLockRef.current = false
+    blunderConfirmRef.current = null
+    setBlunderFlash(null)
+    const red = otherAbout(whoRef.current)
+    firstRedRef.current = red
+    startMatch(red)
   }
 
   function playMove(from: number, to: number) {
@@ -1402,6 +1426,7 @@ export function XiangqiPage() {
           ) : null}
           {!spectating && isHost ? (
             <div className="mb-4 space-y-4">
+              {solo ? <XiangqiOpeningPicker value={opening} onPick={pickOpening} /> : null}
               <button
                 type="button"
                 className="game-lobby-primary"
@@ -1571,16 +1596,28 @@ export function XiangqiPage() {
 
           <div className="game-gomoku-foot game-xq-foot">
             <div className="game-gomoku-toolbar">
-              <button
-                type="button"
-                role="switch"
-                aria-checked={showRecord}
-                className="game-xq-record-toggle"
-                onClick={toggleRecord}
-              >
-                <span className="game-xq-switch" aria-hidden />
-                棋谱
-              </button>
+              <div className="game-xq-tools">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showRecord}
+                  className="game-xq-record-toggle"
+                  onClick={toggleRecord}
+                >
+                  <span className="game-xq-switch" aria-hidden />
+                  棋谱
+                </button>
+                {solo && !spectating ? (
+                  <button
+                    type="button"
+                    className="game-xq-record-toggle game-xq-opening-toggle"
+                    aria-expanded={openingOpen}
+                    onClick={() => setOpeningOpen((open) => !open)}
+                  >
+                    开局 · {xiangqiOpeningName(opening)}
+                  </button>
+                ) : null}
+              </div>
               {phase === 'play' || (solo && phase === 'done' && !spectating) ? (
                 <div className="game-gomoku-actions">
                   <button
@@ -1604,6 +1641,10 @@ export function XiangqiPage() {
                 </div>
               ) : null}
             </div>
+
+            {solo && openingOpen ? (
+              <XiangqiOpeningPicker inMatch value={opening} onPick={pickOpening} />
+            ) : null}
 
             {threatText && !undoAsk && !moveHint ? (
               <p className="game-xq-threat-hint" role="status">
@@ -1855,6 +1896,43 @@ function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
         })}
       </ol>
     </section>
+  )
+}
+
+function XiangqiOpeningPicker({
+  value,
+  onPick,
+  inMatch = false,
+}: {
+  value: XiangqiOpeningId
+  onPick: (id: XiangqiOpeningId) => void
+  inMatch?: boolean
+}) {
+  const options = [{ id: 'random', name: '随机', first: '每局换一种' }, ...XIANGQI_OPENINGS]
+  return (
+    <div
+      className={`game-xq-opening${inMatch ? ' is-popover' : ''}`}
+      role="group"
+      aria-label="电脑开局"
+    >
+      <p className="game-xq-opening-hint">
+        {inMatch ? '选一种开局，电脑执红重新开局' : '电脑开局 · 指定后电脑执红先走'}
+      </p>
+      <div className="game-xq-opening-list">
+        {options.map((o) => (
+          <button
+            key={o.id}
+            type="button"
+            aria-pressed={value === o.id}
+            className="game-xq-opening-item"
+            onClick={() => onPick(o.id)}
+          >
+            <span>{o.name}</span>
+            <small>{o.first}</small>
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

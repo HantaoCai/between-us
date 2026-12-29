@@ -4051,6 +4051,7 @@ a.game-lobby-ghost {
 }
 
 .game-xq-foot {
+  position: relative;
   justify-content: flex-start;
 }
 
@@ -4119,6 +4120,89 @@ a.game-lobby-ghost {
 
 .game-xq-record-toggle[aria-checked='true'] .game-xq-switch::after {
   transform: translateX(0.75rem);
+}
+
+.game-xq-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-width: 0;
+}
+
+.game-xq-record-toggle {
+  white-space: nowrap;
+}
+
+.game-xq-opening-toggle {
+  letter-spacing: 0.08em;
+}
+
+.game-xq-opening-toggle[aria-expanded='true'] {
+  color: #9c3b2a;
+}
+
+.game-xq-opening {
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.6rem 0.7rem 0.7rem;
+  border: 1px solid rgba(92, 70, 44, 0.18);
+  border-radius: 0.8rem;
+  background: rgba(255, 250, 240, 0.55);
+  font-family: 'Kaiti SC', STKaiti, KaiTi, 'Songti SC', serif;
+}
+
+.game-xq-opening-hint {
+  margin: 0 0 0.5rem;
+  font-size: 0.82rem;
+  letter-spacing: 0.1em;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.game-xq-opening-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: 0.35rem;
+}
+
+.game-xq-opening-item {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.35rem 0.2rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: none;
+  color: var(--ink);
+  font-size: 0.95rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.game-xq-opening-item small {
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  color: var(--ink-soft);
+}
+
+.game-xq-opening-item:hover {
+  background: rgba(122, 90, 50, 0.08);
+}
+
+.game-xq-opening-item[aria-pressed='true'] {
+  border-color: rgba(156, 59, 42, 0.45);
+  background: rgba(156, 59, 42, 0.08);
+  color: #9c3b2a;
+}
+
+/* 对局中向上浮出，矮屏也不被截断 */
+.game-xq-opening.is-popover {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 100%;
+  z-index: 20;
+  margin: 0 0 0.3rem;
+  background: #f7f1e3;
+  box-shadow: 0 10px 28px rgba(70, 50, 25, 0.22);
 }
 
 .game-xq-record {

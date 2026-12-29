@@ -30,6 +30,11 @@ import {
   type XiangqiPlayed,
 } from './xiangqi'
 import { pickXiangqiMove } from './xiangqiAi'
+import {
+  chooseXiangqiOpening,
+  XIANGQI_OPENINGS,
+  xiangqiBookMove,
+} from './xiangqiOpening'
 
 function put(board: XiangqiBoard, row: number, col: number, piece: XiangqiPiece) {
   board[xiangqiIndex(row, col)] = piece
@@ -365,5 +370,96 @@ describe('xiangqi ai', () => {
     expect(move).not.toBeNull()
     expect(canMove(board, 'red', move!)).toBe(true)
     expect(Date.now() - started).toBeLessThan(2000)
+  })
+
+  it('does not open by trading a cannon for a guarded horse', () => {
+    const board = initialXiangqiBoard()
+    for (const depth of [1, 3, 5]) {
+      const move = pickXiangqiMove(board, 'red', { depth })!
+      expect(board[move.to]).toBeNull()
+    }
+  })
+
+  it('takes a free piece and finds a mate in one', () => {
+    const free = initialXiangqiBoard()
+    free[xiangqiIndex(0, 0)] = null
+    put(free, 5, 1, 'br')
+    free[xiangqiIndex(6, 2)] = null
+    free[xiangqiIndex(7, 1)] = null
+    put(free, 5, 0, 'rr')
+    free[xiangqiIndex(9, 0)] = null
+    expect(pickXiangqiMove(free, 'red', { depth: 3 })).toEqual({
+      from: xiangqiIndex(5, 0),
+      to: xiangqiIndex(5, 1),
+    })
+
+    const mate = emptyXiangqiBoard()
+    put(mate, 0, 4, 'bk')
+    put(mate, 9, 5, 'rk')
+    put(mate, 1, 0, 'rr')
+    put(mate, 6, 8, 'rr')
+    const move = pickXiangqiMove(mate, 'red', { depth: 3 })!
+    expect(boardOutcome(applyMove(mate, move), 'black')).toBe('mate')
+  })
+
+  it('follows a sound book move and rejects a losing one', () => {
+    const board = initialXiangqiBoard()
+    const book = { from: xiangqiIndex(6, 2), to: xiangqiIndex(5, 2) }
+    expect(pickXiangqiMove(board, 'red', { book })).toEqual(book)
+
+    const risky = emptyXiangqiBoard()
+    put(risky, 0, 3, 'bk')
+    put(risky, 9, 4, 'rk')
+    put(risky, 5, 0, 'rr')
+    put(risky, 2, 4, 'br')
+    put(risky, 1, 4, 'bn')
+    const bad = { from: xiangqiIndex(5, 0), to: xiangqiIndex(5, 4) }
+    expect(pickXiangqiMove(risky, 'red', { book: bad })).not.toEqual(bad)
+  })
+})
+
+describe('xiangqi opening book', () => {
+  it('starts each opening with its signature move', () => {
+    const board = initialXiangqiBoard()
+    const notes = XIANGQI_OPENINGS.map((o) => {
+      const move = xiangqiBookMove(board, 'red', [], chooseXiangqiOpening(o.id, 'red'))!
+      return formatMove(board, move).replace('傌', '马')
+    })
+    expect(notes).toEqual(XIANGQI_OPENINGS.map((o) => o.first))
+  })
+
+  it('plays the whole plan out for either side', () => {
+    for (const o of XIANGQI_OPENINGS) {
+      for (const side of ['red', 'black'] as const) {
+        let board = initialXiangqiBoard()
+        const history: XiangqiPlayed[] = []
+        const choice = chooseXiangqiOpening(o.id, side)
+        for (let i = 0; i < 5; i++) {
+          const move = xiangqiBookMove(board, side, history, choice)
+          expect(move, `${o.name} ${side} #${i}`).not.toBeNull()
+          const res = playMove(board, move!)!
+          board = res.board
+          history.push(res.played)
+        }
+        expect(xiangqiBookMove(board, side, history, choice)).toBeNull()
+      }
+    }
+  })
+
+  it('varies random openings and keeps going with the one in play', () => {
+    const a = chooseXiangqiOpening('random', 'red', [], undefined, () => 0)
+    const b = chooseXiangqiOpening('random', 'red', [], a.id, () => 0)
+    expect(b.id).not.toBe(a.id)
+    const board = initialXiangqiBoard()
+    const move = xiangqiBookMove(board, 'red', [], a)!
+    const played = playMove(board, move)!.played
+    expect(chooseXiangqiOpening('random', 'red', [played])).toEqual(a)
+  })
+
+  it('leaves the book after a capture', () => {
+    const board = initialXiangqiBoard()
+    const choice = chooseXiangqiOpening('central', 'red')
+    const history: XiangqiPlayed[] = [{ from: 0, to: 1, piece: 'br', captured: 'rp' }]
+    expect(xiangqiBookMove(board, 'red', history, choice)).toBeNull()
   })
 })

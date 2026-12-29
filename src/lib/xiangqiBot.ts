@@ -14,8 +14,15 @@ import {
   undoPlayed,
   type XiangqiBoard,
   type XiangqiPlayed,
+  type XiangqiSide,
 } from './xiangqi'
 import { pickXiangqiMove } from './xiangqiAi'
+import {
+  chooseXiangqiOpening,
+  readXiangqiOpening,
+  xiangqiBookMove,
+  type XiangqiOpeningChoice,
+} from './xiangqiOpening'
 import type { BotDriver, BotReply } from './botRoomSession'
 import { peerLog } from './peerLog'
 
@@ -64,6 +71,16 @@ export function createXiangqiBotDriver(opts: {
   let destroyed = false
   let moveToken = 0
   let replyFn: BotReply | null = null
+  let opening: (XiangqiOpeningChoice & { seq: number; pref: string }) | null = null
+
+  function bookMove(snap: BotState, side: XiangqiSide) {
+    const pref = readXiangqiOpening()
+    if (!opening || opening.seq !== snap.seq || opening.pref !== pref) {
+      const choice = chooseXiangqiOpening(pref, side, snap.history, opening?.id)
+      opening = { ...choice, seq: snap.seq, pref }
+    }
+    return xiangqiBookMove(snap.board, side, snap.history, opening)
+  }
 
   function reply(data: unknown) {
     if (destroyed || !replyFn) return
@@ -126,7 +143,9 @@ export function createXiangqiBotDriver(opts: {
         if (state.seq !== snapSeq || state.turn !== botWho || state.endReason) return
         const side = sideForPlayer(state.red, botWho)
         const snap = state
+        const book = bookMove(snap, side)
         const move = pickXiangqiMove(snap.board, side, {
+          book,
           avoid: (m) => {
             if (!repeatsPosition(snap.board, snap.history, m)) return false
             const piece = snap.board[m.from]!
