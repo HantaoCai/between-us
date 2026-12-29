@@ -20,19 +20,19 @@ export type XiangqiOutcome = 'check' | 'mate' | 'stalemate' | null
 const KINDS = new Set<XiangqiKind>(['k', 'a', 'b', 'n', 'r', 'c', 'p'])
 
 export const PIECE_LABEL: Record<XiangqiPiece, string> = {
-  rk: '帅',
+  rk: '帥',
   ra: '仕',
   rb: '相',
-  rn: '马',
+  rn: '傌',
   rr: '俥',
   rc: '炮',
   rp: '兵',
   bk: '将',
   ba: '士',
   bb: '象',
-  bn: '马',
+  bn: '馬',
   br: '車',
-  bc: '炮',
+  bc: '砲',
   bp: '卒',
 }
 
