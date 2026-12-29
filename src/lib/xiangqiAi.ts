@@ -620,6 +620,8 @@ export function pickXiangqiMove(
     bookSlack?: number
     /** 飞刀展开期：给合思路的着法加分，并更看重进攻 */
     bias?: (move: XiangqiMove) => number
+    /** 开局库这步被否决后，改用这套加权重新搜索 */
+    fallbackBias?: (move: XiangqiMove) => number
   },
 ): XiangqiMove | null {
   const all = legalMoves(board, side)
@@ -690,6 +692,9 @@ export function pickXiangqiMove(
   if (mated) return decode(best)
   if (booked && (bookScore === undefined || bestScore === undefined || bookScore >= bestScore - (opts?.bookSlack ?? 120))) {
     return decode(book)
+  }
+  if (booked && opts?.fallbackBias) {
+    return pickXiangqiMove(board, side, { ...opts, book: null, bias: opts.fallbackBias, fallbackBias: undefined })
   }
   return decode(best)
 }

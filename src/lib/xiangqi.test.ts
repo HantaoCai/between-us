@@ -609,7 +609,27 @@ describe('xiangqi trick lines', () => {
     }
   })
 
-  it('stops the fallback plan when the lure is ignored', () => {
+  it('keeps setting up the sacrifice when the opponent deviates', () => {
+    const steps = parseTrickLine('炮二平五 炮8平5 马二进三 马8进7 车一进一 车9平8 车一平六 马2进3 车六进七 车8进6')
+    const history: XiangqiPlayed[] = []
+    let board = initialXiangqiBoard()
+    for (const { move } of steps) {
+      const res = playMove(board, move)!
+      board = res.board
+      history.push(res.played)
+    }
+    const plan = xiangqiOpeningPlan(
+      steps[8]!.board,
+      'red',
+      history.slice(0, 8),
+      chooseXiangqiOpening('horseSacrifice', 'red', history.slice(0, 8)),
+    )
+    expect(plan.book).toEqual(steps[8]!.move)
+    const next = xiangqiOpeningPlan(board, 'red', history, chooseXiangqiOpening('horseSacrifice', 'red', history))
+    expect(formatMove(board, pickXiangqiMove(board, 'red', next)!)).toBe('俥九进一')
+  })
+
+  it('still builds the opening shape when the lure is ignored', () => {
     let board = initialXiangqiBoard()
     const history: XiangqiPlayed[] = []
     for (const { move } of parseTrickLine('车一进一 马8进7')) {
@@ -618,8 +638,8 @@ describe('xiangqi trick lines', () => {
       history.push(res.played)
     }
     const plan = xiangqiOpeningPlan(board, 'red', history, chooseXiangqiOpening('ironChariot', 'red', history))
-    expect(plan.book).toBeNull()
-    expect(plan.bias).toBeTypeOf('function')
+    expect(formatMove(board, plan.book!)).toBe('炮二平五')
+    expect(plan.fallbackBias).toBeTypeOf('function')
   })
 
   it('biases search toward chasing the invading cannon', () => {

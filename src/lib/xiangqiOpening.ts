@@ -12,7 +12,13 @@ import {
   type XiangqiPlayed,
   type XiangqiSide,
 } from './xiangqi'
-import { XIANGQI_TRICK_LINES, xiangqiTrickActive, xiangqiTrickBias, xiangqiTrickMove } from './xiangqiTricks'
+import {
+  XIANGQI_TRICK_LINES,
+  xiangqiTrickActive,
+  xiangqiTrickBias,
+  xiangqiTrickFollow,
+  xiangqiTrickMove,
+} from './xiangqiTricks'
 
 /** 红方视角的 [起点行, 起点列, 终点行, 终点列, 棋子] */
 type PlanMove = [number, number, number, number, XiangqiKind]
@@ -220,7 +226,25 @@ export function xiangqiOpeningFirst(id: string, side: XiangqiSide): string {
 }
 const BOOK_MOVES = 5
 /** 飞刀布局抛出诱饵需要的步数 */
-const TRICK_LURE: Record<string, number> = { blindDog: 1, ironChariot: 1, doubleChariot: 1, daredevil: 2 }
+/** 对方不理诱饵时，照样摆出这套布局的架子 */
+const TRICK_DECLINED: Record<string, PlanMove[]> = {
+  ironChariot: [
+    [7, 7, 7, 4, 'c'],
+    [9, 7, 7, 6, 'n'],
+    [8, 8, 8, 3, 'r'],
+    [7, 1, 5, 1, 'c'],
+  ],
+  doubleChariot: [
+    [9, 0, 8, 0, 'r'],
+    [8, 0, 8, 3, 'r'],
+    [7, 7, 7, 4, 'c'],
+  ],
+  blindDog: [
+    [9, 6, 7, 4, 'b'],
+    [9, 7, 7, 6, 'n'],
+    [9, 1, 7, 2, 'n'],
+  ],
+}
 
 function isXiangqiOpeningId(id: unknown): id is string {
   return id === 'random' || XIANGQI_OPENINGS.some((o) => o.id === id)
@@ -313,11 +337,18 @@ export function xiangqiBookMove(
   if (opening.trick && mine.length > 0) {
     const trick = xiangqiTrickMove(board, side, opening.id)
     if (trick) return trick
+    if (xiangqiTrickActive(board, side, history, opening.id)) {
+      const follow = xiangqiTrickFollow(board, side, opening.id, history)
+      if (follow) return follow
+    }
   }
   if (mine.length >= BOOK_MOVES) return null
   if (!opening.trick && history.some((m) => m.captured)) return null
 
-  const moves = opening.plan.map(([r1, c1, r2, c2, kind]) => ({
+  const sacrificed = history.some((m) => m.captured && pieceSide(m.captured) === side)
+  const declined = opening.trick && mine.length > 0 && !sacrificed ? TRICK_DECLINED[opening.id] : undefined
+  const plan = declined ? [opening.plan[0]!, ...declined] : opening.plan
+  const moves = plan.map(([r1, c1, r2, c2, kind]) => ({
     kind,
     from: place(r1, c1, side, choice.mirror),
     to: place(r2, c2, side, choice.mirror),
@@ -327,10 +358,8 @@ export function xiangqiBookMove(
     moves.some((p) => p.from === m.from && p.to === m.to) || (!!opening.trick && !!m.captured)
   if (!mine.every(planned)) return null
 
-  const sacrificed = history.some((m) => m.captured && pieceSide(m.captured) === side)
-  // 对方没上钩，兜底计划只走到诱饵那一步
-  const lure = TRICK_LURE[opening.id]
-  if (lure !== undefined && mine.length >= lure && !sacrificed) return null
+  // 敢死炮送出去没人吃，就交给搜索决定怎么收
+  if (opening.id === 'daredevil' && mine.length >= 2 && !sacrificed) return null
 
   if (opening.trick && sacrificed) {
     const regain = legalMoves(board, side).find((m) => {
@@ -366,14 +395,20 @@ export function xiangqiOpeningPlan(
   side: XiangqiSide,
   history: readonly XiangqiPlayed[],
   choice: XiangqiOpeningChoice,
-): { book: XiangqiMove | null; bookSlack?: number; bias?: (move: XiangqiMove) => number } {
-  const book = xiangqiBookMove(board, side, history, choice)
+): {
+  book: XiangqiMove | null
+  bookSlack?: number
+  bias?: (move: XiangqiMove) => number
+  fallbackBias?: (move: XiangqiMove) => number
+} {
   const opening = XIANGQI_OPENINGS.find((o) => o.id === choice.id)
+  const book = xiangqiBookMove(board, side, history, choice)
   if (!opening?.trick) return { book }
   if (book) {
-    // 原谱上的着法放手去走，兜底的着法收紧一些
-    const exact = !!xiangqiTrickMove(board, side, opening.id)
-    return { book, bookSlack: exact ? 1200 : 600 }
+    // 原谱上的着法放手去走，仿照原谱或兜底的着法收紧一些
+    if (xiangqiTrickMove(board, side, opening.id)) return { book, bookSlack: 1200 }
+    const active = xiangqiTrickActive(board, side, history, opening.id)
+    return { book, bookSlack: 500, fallbackBias: active ? xiangqiTrickBias(board, side, opening.id) : undefined }
   }
   const first = history.find((m) => pieceSide(m.piece) === side)
   const [r1, c1, r2, c2] = opening.plan[0]!

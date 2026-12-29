@@ -1,9 +1,11 @@
 import {
   applyMove,
+  canMove,
   formatMove,
   initialXiangqiBoard,
   isInCheck,
   legalMoves,
+  moveTradeLoss,
   otherSide,
   pieceAttacks,
   pieceKind,
@@ -80,8 +82,8 @@ export const XIANGQI_TRICK_LINES: Record<string, TrickLine[]> = {
   ],
   horseSacrifice: [
     red('炮二平五 炮8平5 马二进三 马8进7 车一进一 车9平8 车一平六 车8进6 车六进七 马2进1 车九进一 炮2进7 炮八进五 马7退8 炮五进四 士6进5 车九平六 将5平6 前车进一 士5退4 车六平四 炮5平6 车四进六 将6平5 炮八平五'),
-    red('炮二平五 炮8平5 马二进三 马8进7 车一进一 车9平8 车一平六 车8进6 车六进七 马2进1 车九进一 炮2进7 炮八进五 车8退4 车六平三'),
-    red('炮二平五 炮8平5 马二进三 马8进7 车一进一 车9平8 车一平六 车8进6 车六进七 马2进1 车九进一 士6进5 车九平四'),
+    red('炮二平五 炮8平5 马二进三 马8进7 车一进一 车9平8 车一平六 车8进6 车六进七 马2进1 车九进一 炮2进7 炮八进五 车8退4 车六平三 车1平2 炮八平三 象7进9 炮五进四 士4进5 车九平六 卒3进1 车六进七 马1进3 炮三平一'),
+    red('炮二平五 炮8平5 马二进三 马8进7 车一进一 车9平8 车一平六 车8进6 车六进七 马2进1 车九进一 士6进5 车九平四 车8平7 车四进七 炮2平4 炮五平六 车1平2 炮八进六 车7进1 相三进五 车7退1 炮八平五 炮4进7 帅五平六 士4进5 炮六进五 炮5进4 炮六平五 炮5退4 车四平五 马7退5 车六进一'),
   ],
 }
 
@@ -146,14 +148,20 @@ const SWAPPED: Oriented[] = [
   { mirror: true, swap: true },
 ]
 
-const books = new Map<string, Map<string, XiangqiMove>>()
+type Step = { board: XiangqiBoard; move: XiangqiMove; mine: boolean }
+type Book = { entries: Map<string, XiangqiMove>; lines: Array<{ owner: XiangqiSide; steps: Step[] }> }
+const books = new Map<string, Book>()
 
-function trickBook(id: string): Map<string, XiangqiMove> {
+function trickBook(id: string): Book {
   const cached = books.get(id)
   if (cached) return cached
-  const book = new Map<string, XiangqiMove>()
+  const book: Book = { entries: new Map(), lines: [] }
   for (const line of XIANGQI_TRICK_LINES[id] ?? []) {
     const steps = parseTrickLine(line.moves)
+    book.lines.push({
+      owner: line.owner,
+      steps: steps.map(({ board, move, side }) => ({ board, move, mine: side === line.owner })),
+    })
     const start = steps.find((s) => s.side === line.owner)!.move.from
     // 原谱统一摆到菜单那一侧：起点落在红方右半边
     const swap = line.owner === 'black'
@@ -162,7 +170,7 @@ function trickBook(id: string): Map<string, XiangqiMove> {
     for (const { board, move, side } of steps) {
       if (side !== line.owner) continue
       const key = trickKey(board, o)
-      if (!book.has(key)) book.set(key, { from: orient(move.from, o), to: orient(move.to, o) })
+      if (!book.entries.has(key)) book.entries.set(key, { from: orient(move.from, o), to: orient(move.to, o) })
     }
   }
   books.set(id, book)
@@ -173,11 +181,15 @@ function trickBook(id: string): Map<string, XiangqiMove> {
 export function xiangqiTrickMove(board: XiangqiBoard, side: XiangqiSide, id: string): XiangqiMove | null {
   const book = trickBook(id)
   for (const o of side === 'red' ? ORIENTS : SWAPPED) {
-    const hit = book.get(trickKey(board, o))
+    const hit = book.entries.get(trickKey(board, o))
     if (hit) return { from: orient(hit.from, o), to: orient(hit.to, o) }
   }
   return null
 }
+
+const flip = (i: number, mirror: boolean) => (mirror ? i - (i % 9) * 2 + 8 : i)
+const turn = (m: XiangqiMove, mirror: boolean): XiangqiMove => ({ from: flip(m.from, mirror), to: flip(m.to, mirror) })
+const same = (a: XiangqiMove, b: XiangqiMove) => a.from === b.from && a.to === b.to
 
 const VALUE: Record<XiangqiKind, number> = { k: 0, r: 9, n: 4, c: 4.5, a: 2, b: 2, p: 1 }
 
@@ -198,8 +210,8 @@ export function xiangqiTrickActive(
 ): boolean {
   const own = history.filter((m) => pieceSide(m.piece) === side).length
   // 被破解、子力亏得太多就收手
-  const limit = id === 'doubleChariot' ? -9 : -5
-  return own < 18 && materialBalance(board, side) > limit
+  const limit = id === 'doubleChariot' ? -11 : -9
+  return own < 20 && materialBalance(board, side) > limit
 }
 
 function forwardOf(side: XiangqiSide, i: number): number {
@@ -271,40 +283,44 @@ export function xiangqiTrickBias(board: XiangqiBoard, side: XiangqiSide, id: str
     let score = 0
 
     if (victim) score += invader.has(move.to) ? 80 : VALUE[pieceKind(victim)] * 4
-    if (isInCheck(after, otherSide(side))) score += 25
+    if (isInCheck(after, otherSide(side))) score += 40
 
     for (const t of targetsOf(after, move.to)) {
       if (pieceAttacks(board, move.from, t)) continue
       const tk = pieceKind(board[t]!)
       if (t === crossedPawn && id === 'blindDog') score += 70
       else if (invader.has(t)) score += kind === 'r' ? 90 : 60
-      else if (tk === 'r') score += 25
-      else if (tk === 'n' || tk === 'c') score += 14
+      else if (tk === 'r') score += 35
+      else if (tk === 'n' || tk === 'c') score += 22
     }
 
     switch (id) {
       case 'ironChariot':
       case 'doubleChariot':
       case 'horseSacrifice':
-        if (kind === 'c' && centralCannon(after, move.to, side)) score += move.from % 9 === 4 ? 15 : 45
-        if (kind === 'c' && fwd === 4) score += 20
-        if (kind === 'r' && fwd === 8) score += 45
-        if (kind === 'r' && fwd >= 4 && from < 4) score += 20
+        if (kind === 'c' && centralCannon(after, move.to, side)) score += move.from % 9 === 4 ? 30 : 70
+        if (kind === 'c' && fwd === 4 && from < 4) score += 45
+        if (kind === 'c' && fwd >= 7 && from < 7) score += 50
+        if (kind === 'r' && fwd === 8 && from < 8) score += 90
+        if (kind === 'r' && fwd > from && fwd >= 4) score += 35
+        if (kind === 'r' && fwd === 1 && from === 0) score += 40
+        if (kind === 'r' && fwd < from && !victim) score -= 40
         break
       case 'daredevil':
         // 巡河炮闪开，让身后的车亮出来
-        if (kind === 'c' && fwd === 4 && from === 4) score += 20 + Math.max(0, threatsOf(after, side) - before) * 40
-        if (kind === 'r' && fwd >= 6 && from < 6) score += 25
-        if (kind === 'n' && from === 0) score += 20
+        if (kind === 'c' && from === 4 && fwd === 4) score += Math.max(0, threatsOf(after, side) - before) * 60
+        if (kind === 'r' && fwd === 0 && from === 0) score += 45
+        if (kind === 'r' && fwd >= 6 && from < 6) score += 50
+        if (kind === 'n' && from === 0) score += 40
         break
       case 'blindDog':
         if (kind === 'r' && from === 0 && fwd === 0) {
           const blocked = board.some(
             (p, i) => p && i % 9 === col && pieceKind(p) === 'p' && pieceSide(p) === side && forwardOf(side, i) <= 4,
           )
-          score += blocked ? 20 : col === 2 || col === 6 ? 55 : 35
+          score += blocked ? 30 : col === 2 || col === 6 ? 80 : 50
         }
-        if (kind === 'r' && (fwd === 6 || fwd === 8)) score += 35
+        if (kind === 'r' && from < fwd && (fwd === 6 || fwd === 8)) score += 60
         if (kind === 'r' && crossedPawn >= 0 && col === crossedPawn % 9) score += 25
         if (kind === 'c' && fwd >= 6 && from < 6 && !victim) score -= 20
         break
@@ -312,10 +328,12 @@ export function xiangqiTrickBias(board: XiangqiBoard, side: XiangqiSide, id: str
         const stacked = board.some(
           (p, i) => p && i !== move.from && pieceSide(p) === side && pieceKind(p) === 'c' && i % 9 === col,
         )
-        if (kind === 'c' && stacked) score += 35
-        if (kind === 'p' && (col === 0 || col === 8)) score += 35
-        if (kind === 'n' && (col === 0 || col === 8 || fwd >= 5)) score += 20
-        if (kind === 'r' && (col === 0 || col === 8) && fwd >= 5 && from < 5) score += 45
+        if (kind === 'c' && stacked) score += 55
+        if (kind === 'c' && !stacked && move.from % 9 !== col) score -= 40
+        if (kind === 'p' && (col === 0 || col === 8)) score += 60
+        if (kind === 'n' && (col === 0 || col === 8 || fwd >= 5)) score += 40
+        if (kind === 'r' && (col === 0 || col === 8) && fwd >= 5 && from < 5) score += 70
+        if (kind === 'r' && (col === 0 || col === 8) && fwd > from && fwd < 5) score += 30
         break
       }
     }
@@ -324,4 +342,59 @@ export function xiangqiTrickBias(board: XiangqiBoard, side: XiangqiSide, id: str
     if (kind === 'k') score -= 20
     return score * weight
   }
+}
+
+/** 偏离原谱时，沿最接近的一条线继续己方的同一套走法 */
+export function xiangqiTrickFollow(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  id: string,
+  history: readonly XiangqiPlayed[],
+): XiangqiMove | null {
+  const mine = history.filter((m) => pieceSide(m.piece) === side)
+  const theirs = history.filter((m) => pieceSide(m.piece) !== side)
+  if (!mine.length) return null
+  const bait = id === 'blindDog' ? 1 : 4
+  const lost = (m: XiangqiPlayed) => !!m.captured && VALUE[pieceKind(m.captured)] >= bait
+  const enemyLost = theirs.some(lost)
+
+  const options: Array<{ move: XiangqiMove; score: number }> = []
+  for (const line of trickBook(id).lines) {
+    if (line.owner !== side) continue
+    const own = line.steps.filter((s) => s.mine)
+    const other = line.steps.filter((s) => !s.mine)
+    const next = own[mine.length]
+    if (!next) continue
+    for (const mirror of [false, true]) {
+      if (!mine.every((m, i) => same(m, turn(own[i]!.move, mirror)))) continue
+      const before = line.steps.slice(0, line.steps.indexOf(next))
+      // 原谱这一步建立在已经弃子的前提上，现实里也得已经弃过子
+      const gaveUp = before.some((s) => !s.mine && s.board[s.move.to] && VALUE[pieceKind(s.board[s.move.to]!)] >= bait)
+      if (gaveUp && !enemyLost) continue
+      // 已经弃子时，不去套对方拒吃的那条线
+      if (!gaveUp && enemyLost && id !== 'stacked' && id !== 'blindDog') continue
+      const move = turn(next.move, mirror)
+      const piece = board[move.from]
+      if (!piece || piece !== next.board[next.move.from] || !canMove(board, side, move)) continue
+      const want = next.board[next.move.to]
+      const got = board[move.to]
+      if (want && (!got || VALUE[pieceKind(got)] < VALUE[pieceKind(want)])) continue
+      const recorded = applyMove(next.board, next.move)
+      const after = applyMove(board, move)
+      const enemy = otherSide(side)
+      if (isInCheck(recorded, enemy) && !isInCheck(after, enemy)) continue
+      if (moveTradeLoss(board, side, move) > moveTradeLoss(next.board, side, next.move)) continue
+      // 原谱这一手威胁的大子，现在也得威胁得到
+      const threats = (b: XiangqiBoard, at: number) =>
+        targetsOf(b, at).filter((t) => VALUE[pieceKind(b[t]!)] >= 4).length
+      if (threats(recorded, next.move.to) > 0 && threats(after, move.to) === 0 && mine.length > 3) continue
+      const matched = theirs.filter((m, i) => other[i] && same(m, turn(other[i]!.move, mirror))).length
+      const last = theirs.length - 1
+      const replied = !!other[last] && same(theirs[last]!, turn(other[last]!.move, mirror))
+      // 对方上一手也对得上就跟那条线，否则沿主线走
+      options.push({ move, score: replied ? 10 + matched : 0 })
+    }
+  }
+  options.sort((a, b) => b.score - a.score)
+  return options[0]?.move ?? null
 }
