@@ -3660,7 +3660,10 @@ a.game-lobby-ghost {
   max-width: 100%;
   margin-inline: auto;
   flex-shrink: 0;
-  padding: 0.55rem 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  padding: 0.22rem 0.5rem 0.26rem;
   overflow: visible;
   border: 3px solid #3a2610;
   border-radius: 0.45rem;
@@ -3670,6 +3673,21 @@ a.game-lobby-ghost {
     inset 0 -1px 0 rgba(40, 25, 10, 0.18),
     0 0 0 1px rgba(28, 16, 6, 0.35),
     0 8px 20px rgba(40, 25, 10, 0.16);
+}
+
+.game-xq-files {
+  display: grid;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  align-items: center;
+  min-height: 0.72rem;
+  color: rgba(92, 52, 24, 0.78);
+  font-family: var(--font-display);
+  font-size: 0.62rem;
+  line-height: 1;
+  letter-spacing: 0;
+  text-align: center;
+  pointer-events: none;
+  user-select: none;
 }
 
 .game-xq-grid {
@@ -3812,7 +3830,12 @@ a.game-lobby-ghost {
 @media (max-height: 780px) {
   .game-xq-board {
     width: min(100%, calc((100dvh - 15.2rem) * 9 / 10));
-    padding: 0.4rem 0.38rem;
+    padding: 0.16rem 0.38rem 0.2rem;
+  }
+
+  .game-xq-files {
+    min-height: 0.64rem;
+    font-size: 0.56rem;
   }
 }
 
@@ -7137,9 +7160,54 @@ a.game-lobby-ghost {
 }
 
 .fish-card.is-back {
+  overflow: hidden;
+  background: #fffdf8;
+}
+
+.fish-card-back {
+  position: absolute;
+  inset: 0.16rem;
+  overflow: hidden;
+  border-radius: 0.28rem;
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.16), transparent 40%),
-    var(--leaf);
+    radial-gradient(circle at 50% 42%, rgba(255, 253, 248, 0.16), transparent 46%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 253, 248, 0.1) 0 1px,
+      transparent 1px 7px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 253, 248, 0.1) 0 1px,
+      transparent 1px 7px
+    ),
+    linear-gradient(165deg, #3a6d58 0%, var(--leaf) 58%, #274e3e 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 253, 248, 0.28);
+}
+
+.fish-card-back-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.fish-card-back-art rect {
+  fill: none;
+  stroke: rgba(255, 253, 248, 0.42);
+  stroke-width: 1.1;
+}
+
+.fish-card-back-art path {
+  fill: none;
+  stroke: rgba(255, 253, 248, 0.88);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fish-card-back-art path:first-of-type {
+  fill: rgba(255, 253, 248, 0.14);
 }
 
 .fish-card.is-selected {
@@ -7176,11 +7244,6 @@ a.game-lobby-ghost {
 .fish-card-rank.is-wide {
   font-size: 0.66rem;
   letter-spacing: -0.04em;
-}
-
-.fish-card-suit {
-  margin-top: 0.02rem;
-  font-size: 0.62rem;
 }
 
 .fish-card-pip {

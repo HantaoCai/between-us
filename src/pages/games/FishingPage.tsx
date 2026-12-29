@@ -186,7 +186,19 @@ function FishingCardFace({
   dimmed?: boolean
 }) {
   if (hidden || !card) {
-    return <span className="fish-card is-back" aria-hidden />
+    return (
+      <span className="fish-card is-back" aria-hidden>
+        <span className="fish-card-back">
+          <svg className="fish-card-back-art" viewBox="0 0 50 70" aria-hidden>
+            <rect x="3.2" y="3.2" width="43.6" height="63.6" rx="3.2" />
+            <path d="M25 16.5c-5.8 6.4-8.6 11.4-8.6 16.2 0 5.2 3.6 8.8 8.6 8.8s8.6-3.6 8.6-8.8c0-4.8-2.8-9.8-8.6-16.2z" />
+            <path d="M25 22.2v22.4" />
+            <path d="M25 30.4c-2.6 1.4-4.4 3.4-5.4 5.8" />
+            <path d="M25 30.4c2.6 1.4 4.4 3.4 5.4 5.8" />
+          </svg>
+        </span>
+      </span>
+    )
   }
   const red = fishingCardColor(card) === 'red'
   return (
@@ -202,14 +214,12 @@ function FishingCardFace({
         <span className={card.rank === '10' ? 'fish-card-rank is-wide' : 'fish-card-rank'}>
           {card.rank}
         </span>
-        <span className="fish-card-suit">{card.suit}</span>
       </span>
       <span className="fish-card-pip">{card.suit}</span>
       <span className="fish-card-corner is-br">
         <span className={card.rank === '10' ? 'fish-card-rank is-wide' : 'fish-card-rank'}>
           {card.rank}
         </span>
-        <span className="fish-card-suit">{card.suit}</span>
       </span>
     </span>
   )
