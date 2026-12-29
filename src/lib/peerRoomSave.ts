@@ -3,6 +3,11 @@ import { games } from './games'
 import type { GuessResult } from './guessGame'
 import type { NoteAbout } from './notes'
 import type { Card } from './poker'
+import {
+  isFishingCardList,
+  type FishingCard,
+  type FishingLast,
+} from './fishing'
 
 /** hub = 已开房、尚未选定具体游戏 */
 export type PeerGameId = 'hub' | PeerPlayGameId
@@ -19,6 +24,7 @@ export const PEER_PLAY_GAMES = [
   'flip',
   'gomoku',
   'xiangqi',
+  'fishing',
   'chemistry',
 ] as const
 export type PeerPlayGameId = (typeof PEER_PLAY_GAMES)[number]
@@ -132,6 +138,20 @@ export type SavedXiangqi = {
   firstRed: NoteAbout
 }
 
+/** 钓鱼：回大厅 / 刷新后接着同一局（含终局） */
+export type SavedFishing = {
+  seq: number
+  deck: FishingCard[]
+  hands: Record<NoteAbout, FishingCard[]>
+  table: FishingCard[]
+  caught: Record<NoteAbout, FishingCard[]>
+  turn: NoteAbout
+  first: NoteAbout
+  winner: NoteAbout | null
+  draw: boolean
+  last: FishingLast | null
+}
+
 /** peer = 双人房；solo = 人机（本地 Bot，无 WebRTC） */
 export type RoomMode = 'peer' | 'solo'
 
@@ -156,6 +176,7 @@ export type SavedPeerRoom = {
   poker?: SavedPokerHand | null
   gomoku?: SavedGomoku | null
   xiangqi?: SavedXiangqi | null
+  fishing?: SavedFishing | null
 }
 
 const KEY = 'between-us:peer-room'
@@ -370,6 +391,35 @@ export function isSavedXiangqi(value: unknown): value is SavedXiangqi {
   return g.moves.every(isSavedXiangqiMove)
 }
 
+function isSavedFishingLast(value: unknown): value is FishingLast | null {
+  if (value == null) return true
+  if (!value || typeof value !== 'object') return false
+  const last = value as FishingLast
+  if (!isAbout(last.by)) return false
+  if (last.kind === 'catch') {
+    return isFishingCardList(last.hand) && isFishingCardList([last.table])
+  }
+  if (last.kind === 'discard') {
+    return isFishingCardList([last.card])
+  }
+  return false
+}
+
+export function isSavedFishing(value: unknown): value is SavedFishing {
+  if (!value || typeof value !== 'object') return false
+  const g = value as SavedFishing
+  if (!Number.isInteger(g.seq) || g.seq < 1) return false
+  if (!isFishingCardList(g.deck) || !isFishingCardList(g.table)) return false
+  if (!g.hands || typeof g.hands !== 'object') return false
+  if (!isFishingCardList(g.hands.her) || !isFishingCardList(g.hands.me)) return false
+  if (!g.caught || typeof g.caught !== 'object') return false
+  if (!isFishingCardList(g.caught.her) || !isFishingCardList(g.caught.me)) return false
+  if (!isAbout(g.turn) || !isAbout(g.first)) return false
+  if (g.winner != null && !isAbout(g.winner)) return false
+  if (typeof g.draw !== 'boolean') return false
+  return isSavedFishingLast(g.last)
+}
+
 /**
  * 同房号跨页保留对局 payload：回大厅 / 切到别的游戏时沿用
  *（德州→猜数字→再进德州还能续前一把）；显式传 null 清空；换房号丢掉。
@@ -442,6 +492,7 @@ function storeRoom(next: SavedPeerRoom) {
   delete slim.guess
   delete slim.gomoku
   delete slim.xiangqi
+  delete slim.fishing
   writeCookie(JSON.stringify(slim))
 }
 
@@ -461,9 +512,10 @@ export type PeerRoomPayload = {
   guess?: SavedGuessRound | null
   gomoku?: SavedGomoku | null
   xiangqi?: SavedXiangqi | null
+  fishing?: SavedFishing | null
 }
 
-/** 各游戏页组房间元信息；对局内容走 poker/guess/gomoku/xiangqi */
+/** 各游戏页组房间元信息；对局内容走 poker/guess/gomoku/xiangqi/fishing */
 export function peerRoomMeta(
   opts: PeerRoomMetaInput,
 ): Omit<SavedPeerRoom, 'savedAt'> {
@@ -501,6 +553,7 @@ export function savePeerRoom(
   const guess = keepPayload(room.guess, prev?.guess, sameCode)
   const gomoku = keepPayload(room.gomoku, prev?.gomoku, sameCode)
   const xiangqi = keepPayload(room.xiangqi, prev?.xiangqi, sameCode)
+  const fishing = keepPayload(room.fishing, prev?.fishing, sameCode)
   const mode = keepPayload(
     room.mode,
     prev?.mode,
@@ -520,6 +573,8 @@ export function savePeerRoom(
   else delete next.gomoku
   if (xiangqi) next.xiangqi = xiangqi
   else delete next.xiangqi
+  if (fishing) next.fishing = fishing
+  else delete next.fishing
   const allowSpec =
     room.allowSpectators !== undefined
       ? !!room.allowSpectators

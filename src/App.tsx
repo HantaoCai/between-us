@@ -60,6 +60,9 @@ const GomokuPage = lazy(() =>
 const XiangqiPage = lazy(() =>
   import('./pages/games/XiangqiPage').then((m) => ({ default: m.XiangqiPage })),
 )
+const FishingPage = lazy(() =>
+  import('./pages/games/FishingPage').then((m) => ({ default: m.FishingPage })),
+)
 const ChemistryPage = lazy(() =>
   import('./pages/games/ChemistryPage').then((m) => ({
     default: m.ChemistryPage,
@@ -103,6 +106,7 @@ const router = createHashRouter([
           { path: 'flip', element: <FlipPage /> },
           { path: 'gomoku', element: <GomokuPage /> },
           { path: 'xiangqi', element: <XiangqiPage /> },
+          { path: 'fishing', element: <FishingPage /> },
           { path: 'chemistry', element: <ChemistryPage /> },
         ],
       },

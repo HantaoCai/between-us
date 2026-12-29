@@ -4,6 +4,7 @@ import { isPeerPlayGame, type PeerPlayGameId } from './peerRoomSave'
 export const SOLO_CAPABLE_GAMES = [
   'gomoku',
   'xiangqi',
+  'fishing',
   'reaction',
   'flip',
   'quiz',

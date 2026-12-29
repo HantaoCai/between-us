@@ -7073,6 +7073,147 @@ a.game-lobby-ghost {
   }
 }
 
+.fish-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.fish-status {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.fish-seat-label {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+}
+
+.fish-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  min-height: 4.6rem;
+  align-items: center;
+}
+
+.fish-pond {
+  border-radius: 1rem;
+  background:
+    radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.28), transparent 42%),
+    linear-gradient(180deg, #d7e6dc 0%, #c5d8cc 100%);
+  padding: 0.7rem 0.7rem 0.8rem;
+}
+
+.fish-card-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fish-card-btn:disabled {
+  cursor: default;
+}
+
+.fish-card {
+  position: relative;
+  display: inline-flex;
+  width: 3.15rem;
+  height: 4.45rem;
+  border-radius: 0.42rem;
+  background: #fffdf8;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 6px 12px rgba(40, 25, 10, 0.12);
+  color: #1b1b1b;
+}
+
+.fish-card.is-red {
+  color: #c62828;
+}
+
+.fish-card.is-back {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.16), transparent 40%),
+    var(--leaf);
+}
+
+.fish-card.is-selected {
+  transform: translateY(-0.28rem);
+  box-shadow:
+    0 0 0 2px var(--leaf),
+    0 8px 14px rgba(40, 25, 10, 0.16);
+}
+
+.fish-card-corner {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.fish-card-corner.is-tl {
+  top: 0.22rem;
+  left: 0.22rem;
+}
+
+.fish-card-corner.is-br {
+  right: 0.22rem;
+  bottom: 0.22rem;
+  transform: rotate(180deg);
+}
+
+.fish-card-rank {
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+}
+
+.fish-card-rank.is-wide {
+  font-size: 0.66rem;
+  letter-spacing: -0.04em;
+}
+
+.fish-card-suit {
+  margin-top: 0.02rem;
+  font-size: 0.62rem;
+}
+
+.fish-card-pip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.fish-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.fish-done {
+  margin: 0 0 0.6rem;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 420px) {
+  .fish-card {
+    width: 2.85rem;
+    height: 4.05rem;
+  }
+}
+
 @keyframes eats-spark {
   0% {
     opacity: 0;

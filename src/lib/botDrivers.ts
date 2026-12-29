@@ -1,5 +1,6 @@
 import type { BotDriver } from './botRoomSession'
 import { createChemistryBotDriver } from './chemistryBot'
+import { createFishingBotDriver } from './fishingBot'
 import { createFlipBotDriver } from './flipBot'
 import { createGomokuBotDriver } from './gomokuBot'
 import { createGuessBotDriver } from './guessBot'
@@ -29,6 +30,8 @@ export function createBotDriverForGame(
       return createGomokuBotDriver({ botWho, playerWho })
     case 'xiangqi':
       return createXiangqiBotDriver({ botWho, playerWho })
+    case 'fishing':
+      return createFishingBotDriver({ botWho, playerWho })
     case 'reaction':
       return createReactionBotDriver({ botWho, playerWho })
     case 'flip':

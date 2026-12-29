@@ -273,6 +273,7 @@ function isPeerPlayGame(id) {
     'flip',
     'gomoku',
     'xiangqi',
+    'fishing',
     'chemistry',
   ].includes(id)
 }
@@ -281,6 +282,7 @@ function isSoloCapableGame(id) {
   return [
     'gomoku',
     'xiangqi',
+    'fishing',
     'reaction',
     'flip',
     'quiz',

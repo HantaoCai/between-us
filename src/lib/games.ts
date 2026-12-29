@@ -75,6 +75,15 @@ export const games: GameInfo[] = [
     needsRoom: true,
   },
   {
+    id: 'fishing',
+    title: '钓鱼',
+    blurb: '手牌加桌面一张凑成 14 就能钓走，按花色计分。',
+    path: '/games/fishing',
+    tag: '棋牌',
+    cover: 'games/fishing.jpg',
+    needsRoom: true,
+  },
+  {
     id: 'draw',
     title: '你画我猜',
     blurb: '一人画一人猜，轮流加分。',
