@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { boardAfterMoves, xiangqiAdvice } from './xiangqiAdvice'
 import {
   applyMove,
   boardOutcome,
@@ -672,5 +673,23 @@ describe('xiangqi trick lines', () => {
     board[88] = null
     const plan = xiangqiOpeningPlan(board, 'red', history, chooseXiangqiOpening('ironChariot', 'red', history))
     expect(plan.bias).toBeUndefined()
+  })
+})
+
+describe('沙盘起点与 AI 支招', () => {
+  it('能退回棋谱里任意一手之后的盘面', () => {
+    const start = initialXiangqiBoard()
+    const a = playMove(start, { from: 70, to: 67 })!
+    const b = playMove(a.board, { from: 1, to: 20 })!
+    const history = [a.played, b.played]
+    expect(boardAfterMoves(b.board, history, 0)).toEqual(start)
+    expect(boardAfterMoves(b.board, history, 1)).toEqual(a.board)
+    expect(boardAfterMoves(b.board, history, 2)).toEqual(b.board)
+  })
+
+  it('支招给出当前一方的合法着法', () => {
+    const a = playMove(initialXiangqiBoard(), { from: 70, to: 67 })!
+    const move = xiangqiAdvice({ board: a.board, side: 'black', history: [a.played] })
+    expect(move && canMove(a.board, 'black', move)).toBe(true)
   })
 })

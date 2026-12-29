@@ -40,10 +40,13 @@ import {
   type XiangqiBoard,
   type XiangqiPiece,
   type XiangqiPlayed,
+  type XiangqiMove,
   type XiangqiRecordRow,
   type XiangqiSide,
 } from '../../lib/xiangqi'
 import { xiangqiMateName } from '../../lib/xiangqiMate'
+import { boardAfterMoves } from '../../lib/xiangqiAdvice'
+import { useXiangqiAdvice } from '../../lib/useXiangqiAdvice'
 import {
   readXiangqiOpening,
   readXiangqiSoloSide,
@@ -109,6 +112,10 @@ type Sandbox = {
   base: XiangqiBoard
   baseSide: XiangqiSide
   baseLast: LastMove | null
+  /** 推演起点之前的实战着法 */
+  baseMoves: readonly XiangqiPlayed[]
+  /** 棋谱栏正在挑起点 */
+  picking: boolean
   /** 打开沙盘时实战已经走了多少手 */
   liveMoves: readonly XiangqiPlayed[]
   openedOver: boolean
@@ -1386,29 +1393,58 @@ export function XiangqiPage() {
     (history.length !== sandbox.liveMoves.length ||
       history.some((m, i) => m.from !== sandbox.liveMoves[i]?.from || m.to !== sandbox.liveMoves[i]?.to))
 
+  // 被将死、困毙的最后一步没法再推
+  const startLimit =
+    history.length > 0 && (endReason === 'mate' || endReason === 'stalemate') ? history.length - 1 : history.length
+  const sandboxOpen = !!sandbox
+  const pickRows = useMemo(() => (sandboxOpen ? xiangqiRecord(board, history) : []), [sandboxOpen, board, history])
+
   function openSandbox() {
     setOpeningOpen(false)
     setSelected(null)
     blunderConfirmRef.current = null
     setBlunderFlash(null)
-    // 终局时 turn 还停在刚走子的一方；被将死的盘面退回上一手，才有得推演
-    let live = history
-    let base = board
-    const final = history[history.length - 1]
-    if (final && (endReason === 'mate' || endReason === 'stalemate')) {
-      live = history.slice(0, -1)
-      base = undoPlayed(board, final)
-    }
-    const prev = live[live.length - 1]
     setSandbox({
-      base,
-      baseSide: prev ? otherSide(pieceSide(prev.piece)) : live === history ? turnSide : 'red',
-      baseLast: live === history ? lastMove : (prev ?? null),
+      ...sandboxStart(startLimit),
       liveMoves: history.slice(),
       openedOver: over,
+      picking: history.length > 0,
+    })
+  }
+
+  function sandboxStart(count: number) {
+    const baseMoves = history.slice(0, count)
+    const base = boardAfterMoves(board, history, count)
+    const prev = baseMoves[baseMoves.length - 1]
+    // 终局时 turn 还停在刚走子的一方，按上手棋推算下一手
+    const baseSide: XiangqiSide = prev ? otherSide(pieceSide(prev.piece)) : history.length ? 'red' : turnSide
+    return {
+      base,
+      baseSide,
+      baseLast: count === history.length ? lastMove : (prev ?? null),
+      baseMoves,
       board: base,
       moves: [],
       selected: null,
+    }
+  }
+
+  function pickSandboxStart(count: number) {
+    if (!sandbox) return
+    setSandbox({ ...sandbox, ...sandboxStart(count), picking: true })
+  }
+
+  function playSandboxMove(move: XiangqiMove) {
+    if (!sandbox || !sandSide || sandOver || !canMove(sandbox.board, sandSide, move)) return
+    setSandbox({
+      ...sandbox,
+      board: applyMove(sandbox.board, move),
+      moves: [
+        ...sandbox.moves,
+        { ...move, piece: sandbox.board[move.from]!, captured: sandbox.board[move.to] ?? null },
+      ],
+      selected: null,
+      picking: false,
     })
   }
 
@@ -1418,12 +1454,7 @@ export function XiangqiPage() {
     if (sandbox.selected != null) {
       const move = { from: sandbox.selected, to: index }
       if (canMove(sandbox.board, sandSide, move)) {
-        setSandbox({
-          ...sandbox,
-          board: applyMove(sandbox.board, move),
-          moves: [...sandbox.moves, { ...move, piece: sandbox.board[move.from]!, captured: piece ?? null }],
-          selected: null,
-        })
+        playSandboxMove(move)
         return
       }
     }
@@ -1433,11 +1464,51 @@ export function XiangqiPage() {
   function undoSandbox() {
     if (!sandbox?.moves.length) return
     const last = sandbox.moves[sandbox.moves.length - 1]!
-    setSandbox({ ...sandbox, board: undoPlayed(sandbox.board, last), moves: sandbox.moves.slice(0, -1), selected: null })
+    setSandbox({
+      ...sandbox,
+      board: undoPlayed(sandbox.board, last),
+      moves: sandbox.moves.slice(0, -1),
+      selected: null,
+    })
   }
 
   function resetSandbox() {
     if (sandbox) setSandbox({ ...sandbox, board: sandbox.base, moves: [], selected: null })
+  }
+
+  const advice = useXiangqiAdvice(shown, shownSide, sandbox ? 'sandbox' : 'live')
+  const canAdvise = sandbox ? !sandOver : playable && !spectating && !undoAsk
+  const adviceNow = canAdvise ? advice.current : null
+  const adviceMove = adviceNow?.move ?? null
+
+  function askAdvice() {
+    if (!canAdvise) return
+    if (adviceNow) {
+      advice.cancel()
+      return
+    }
+    const lead = sandbox ? [...sandbox.baseMoves, ...sandbox.moves] : history
+    const asked = shown
+    advice.ask(lead, (move) => {
+      if (sandbox) {
+        setSandbox((cur) => (cur && cur.board === asked ? { ...cur, selected: move.from } : cur))
+      } else {
+        blunderConfirmRef.current = null
+        setBlunderFlash(null)
+        setSelected(move.from)
+      }
+    })
+  }
+
+  function closeSandbox() {
+    advice.cancel()
+    setSandbox(null)
+  }
+
+  function followAdvice() {
+    if (!adviceMove) return
+    if (sandbox) playSandboxMove(adviceMove)
+    else playMove(adviceMove.from, adviceMove.to)
   }
 
   const targets = useMemo(() => {
@@ -1612,7 +1683,9 @@ export function XiangqiPage() {
                   ? `实战 · 对方走了 ${lastNote}`
                   : sandbox.moves.length
                     ? `已推演 ${sandbox.moves.length} 手`
-                    : '不影响实战'}
+                    : sandbox.picking
+                      ? '点棋谱可换起点'
+                      : '不影响实战'}
               </p>
             </div>
           ) : (
@@ -1662,9 +1735,16 @@ export function XiangqiPage() {
                         : '对方已落子，到你了'
                       : `实战有变化，轮到${aboutLabel(turn)}`}
               </span>
-              <button type="button" onClick={() => setSandbox(null)}>
-                回到对局
-              </button>
+              <span className="game-xq-sandbox-alert-actions">
+                {liveChanged ? (
+                  <button type="button" onClick={openSandbox}>
+                    按实战重推
+                  </button>
+                ) : null}
+                <button type="button" onClick={closeSandbox}>
+                  回到对局
+                </button>
+              </span>
             </div>
           ) : null}
 
@@ -1677,6 +1757,7 @@ export function XiangqiPage() {
             <div className="game-xq-grid" role="grid" aria-label={sandbox ? '沙盘棋盘' : '象棋棋盘'}>
               <XiangqiLines flip={flip} sandbox={!!sandbox} />
               {threats.size > 0 ? <XiangqiThreats threats={threats} flip={flip} /> : null}
+              {adviceMove ? <XiangqiAdviceArrow move={adviceMove} flip={flip} /> : null}
               {Array.from({ length: XIANGQI_CELLS }, (_, view) => {
                 const index = viewToBoard(view)
                 const cell = shown[index]
@@ -1776,7 +1857,25 @@ export function XiangqiPage() {
             </div>
           </div>
 
-          {recordShown ? <XiangqiRecord rows={record} /> : null}
+          {sandbox ? (
+            <XiangqiSandboxRecord
+              picking={sandbox.picking}
+              liveRows={pickRows}
+              start={
+                sandbox.baseMoves.every((m, i) => m.from === history[i]?.from && m.to === history[i]?.to)
+                  ? sandbox.baseMoves.length
+                  : -1
+              }
+              limit={startLimit}
+              liveCount={history.length}
+              rows={record}
+              explored={sandbox.moves.length}
+              onPick={pickSandboxStart}
+              onTab={(picking) => setSandbox({ ...sandbox, picking })}
+            />
+          ) : showRecord ? (
+            <XiangqiRecord rows={record} />
+          ) : null}
 
           <div className="game-gomoku-foot game-xq-foot">
             {sandbox ? (
@@ -1787,12 +1886,16 @@ export function XiangqiPage() {
                 <button type="button" className="game-xq-record-toggle" disabled={!sandbox.moves.length} onClick={resetSandbox}>
                   重推
                 </button>
-                {liveChanged ? (
-                  <button type="button" className="game-xq-record-toggle" onClick={openSandbox}>
-                    按实战重推
-                  </button>
-                ) : null}
-                <button type="button" className="game-btn game-btn-sm" onClick={() => setSandbox(null)}>
+                <button
+                  type="button"
+                  className="game-xq-record-toggle game-xq-advice-toggle"
+                  disabled={!canAdvise}
+                  aria-pressed={!!adviceNow}
+                  onClick={askAdvice}
+                >
+                  AI 支招
+                </button>
+                <button type="button" className="game-btn game-btn-sm" onClick={closeSandbox}>
                   退出沙盘
                 </button>
               </div>
@@ -1809,6 +1912,17 @@ export function XiangqiPage() {
                     <span className="game-xq-switch" aria-hidden />
                     棋谱
                   </button>
+                  {phase === 'play' && !spectating ? (
+                    <button
+                      type="button"
+                      className="game-xq-record-toggle game-xq-advice-toggle"
+                      disabled={!canAdvise}
+                      aria-pressed={!!adviceNow}
+                      onClick={askAdvice}
+                    >
+                      AI 支招
+                    </button>
+                  ) : null}
                   {solo && !spectating ? (
                     <button
                       type="button"
@@ -1849,13 +1963,32 @@ export function XiangqiPage() {
               <XiangqiRestartSetup opening={opening} side={soloSide} onStart={restartSolo} />
             ) : null}
 
+            {adviceNow ? (
+              <div className="game-xq-advice" role="status" aria-live="polite">
+                {adviceNow.thinking ? (
+                  <span>AI 正在想…</span>
+                ) : adviceMove ? (
+                  <>
+                    <span>
+                      AI 支招{sandbox ? ` · ${sideLabel(shownSide)}` : ''}：<b>{formatMove(shown, adviceMove)}</b>
+                    </span>
+                    <button type="button" onClick={followAdvice}>
+                      照着走
+                    </button>
+                  </>
+                ) : (
+                  <span>AI 这会儿没想出好棋</span>
+                )}
+              </div>
+            ) : null}
+
             {quietWarning && !undoAsk && !moveHint && !sandbox ? (
               <p className="game-xq-threat-hint game-xq-quiet-hint" role="status">
                 已连续 {quietWarning} 步未吃子，{XIANGQI_QUIET_DRAW} 步仍未吃子将判和
               </p>
             ) : null}
 
-            {threatText && !undoAsk && !moveHint ? (
+            {threatText && !undoAsk && !moveHint && !adviceNow ? (
               <p className="game-xq-threat-hint" role="status">
                 {threatText}
               </p>
@@ -2064,6 +2197,169 @@ function XiangqiThreats({ threats, flip }: { threats: Map<number, number[]>; fli
         }),
       )}
     </svg>
+  )
+}
+
+function XiangqiAdviceArrow({ move, flip }: { move: XiangqiMove; flip: boolean }) {
+  const center = (index: number) => {
+    const { row, col } = xiangqiRowCol(flip ? XIANGQI_CELLS - 1 - index : index)
+    return { x: col + 0.5, y: row + 0.5 }
+  }
+  const a = center(move.from)
+  const b = center(move.to)
+  const len = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  const ux = (b.x - a.x) / len
+  const uy = (b.y - a.y) / len
+  const size = Math.min(0.38, len * 0.3)
+  const wing = size * 0.6
+  const tipX = b.x - ux * 0.1
+  const tipY = b.y - uy * 0.1
+  const backX = tipX - ux * size
+  const backY = tipY - uy * size
+  const head = `${tipX},${tipY} ${backX - uy * wing},${backY + ux * wing} ${backX + uy * wing},${backY - ux * wing}`
+  return (
+    <svg
+      className="game-xq-advice-arrow"
+      viewBox={`0 0 ${XIANGQI_COLS} ${XIANGQI_ROWS}`}
+      preserveAspectRatio="none"
+      aria-hidden
+    >
+      <circle cx={b.x} cy={b.y} r={0.42} />
+      <circle className="is-from" cx={a.x} cy={a.y} r={0.46} />
+      <line x1={a.x + ux * 0.25} y1={a.y + uy * 0.25} x2={backX} y2={backY} />
+      <polygon points={head} />
+    </svg>
+  )
+}
+
+function XiangqiSandboxRecord({
+  picking,
+  liveRows,
+  start,
+  limit,
+  liveCount,
+  rows,
+  explored,
+  onPick,
+  onTab,
+}: {
+  picking: boolean
+  liveRows: XiangqiRecordRow[]
+  start: number
+  limit: number
+  liveCount: number
+  rows: XiangqiRecordRow[]
+  explored: number
+  onPick: (count: number) => void
+  onTab: (picking: boolean) => void
+}) {
+  const listRef = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const mark = picking ? list.querySelector<HTMLElement>('[aria-pressed="true"]') : null
+    if (!mark) {
+      list.scrollTop = list.scrollHeight
+      return
+    }
+    const top = mark.offsetTop
+    const bottom = top + mark.offsetHeight
+    if (top >= list.scrollTop && bottom <= list.scrollTop + list.clientHeight) return
+    list.scrollTop = Math.max(0, top - list.clientHeight / 2)
+  }, [picking, start, explored])
+
+  let count = 0
+  const entries = liveRows.map((row) => {
+    const red = row.red != null ? ++count : 0
+    const black = row.black != null ? ++count : 0
+    return { row, red, black }
+  })
+  const lastRow = rows[rows.length - 1]
+  const lastSide: XiangqiSide = lastRow?.black != null ? 'black' : 'red'
+  const startEntry = entries.find((e) => e.red === start || e.black === start)
+  const startNote = start > 0 && startEntry ? (startEntry.red === start ? startEntry.row.red : startEntry.row.black) : null
+
+  const pickButton = (at: number, label: string) => (
+    <button
+      type="button"
+      className="game-xq-pick"
+      aria-pressed={start === at}
+      disabled={at > limit}
+      title={at > limit ? '这一手之后已无法推演' : `从「${label}」之后开始推演`}
+      onClick={() => onPick(at)}
+    >
+      {label}
+    </button>
+  )
+
+  return (
+    <section className="game-xq-record game-xq-sandbox-record" aria-label="沙盘棋谱">
+      <div className="game-xq-record-tabs">
+        <button type="button" aria-pressed={picking} onClick={() => onTab(true)}>
+          选起点
+        </button>
+        <button type="button" aria-pressed={!picking} onClick={() => onTab(false)}>
+          推演路线
+        </button>
+        <span>
+          {picking
+            ? start === liveCount
+              ? '起点：当前局面'
+              : start === 0
+                ? '起点：开局'
+                : (startNote ? `起点：${startNote}后` : '点棋谱选起点')
+            : startNote
+              ? `接${startNote}`
+              : start === 0
+                ? '从开局起'
+                : ''}
+        </span>
+      </div>
+      <ol ref={listRef} className="game-xq-record-list" tabIndex={0}>
+        {picking ? (
+          <>
+            <li className="game-xq-pick-start">
+              <button
+                type="button"
+                className="game-xq-pick"
+                aria-pressed={start === 0}
+                onClick={() => onPick(0)}
+              >
+                开局
+              </button>
+              {liveCount > 0 ? <small>点任意一手，从那之后推演</small> : null}
+            </li>
+            {entries.map((entry) => (
+              <li key={entry.row.round} className="game-xq-record-row">
+                <span className="is-red">{entry.red ? pickButton(entry.red, entry.row.red!) : null}</span>
+                <span className="game-xq-record-round">{entry.row.round}</span>
+                <span className="is-black">{entry.black ? pickButton(entry.black, entry.row.black!) : null}</span>
+              </li>
+            ))}
+          </>
+        ) : (
+          <>
+            {rows.length === 0 ? <li className="game-xq-record-empty">在棋盘上落子开始推演</li> : null}
+            {rows.map((row) => {
+              const cell = (side: XiangqiSide) => (
+                <span className={`is-${side}`}>
+                  <em className={row === lastRow && side === lastSide ? 'is-current' : undefined}>
+                    {row[side] ?? ''}
+                  </em>
+                </span>
+              )
+              return (
+                <li key={row.round} className="game-xq-record-row">
+                  {cell('red')}
+                  <span className="game-xq-record-round">{row.round}</span>
+                  {cell('black')}
+                </li>
+              )
+            })}
+          </>
+        )}
+      </ol>
+    </section>
   )
 }
 
