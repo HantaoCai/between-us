@@ -54,9 +54,9 @@ import {
   type SavedXiangqi,
 } from '../../lib/peerRoomSave'
 import { usePeerGameSession } from '../../lib/usePeerGameSession'
+import { assetUrl } from '../../lib/assetUrl'
 
-const RULE =
-  '红先黑后。点己方棋子，再点亮起的落点。将死或困毙对方获胜。自己走完可申请悔棋，需对方同意；可认输。'
+const RULE = '红先黑后。将死或困毙对方获胜。自己走完可申请悔棋，需对方同意；可认输。'
 
 type Phase = 'lobby' | 'wait' | 'play' | 'done'
 type EndReason = 'mate' | 'stalemate' | 'resign'
@@ -1253,9 +1253,6 @@ export function XiangqiPage() {
           ) : null}
           {!spectating && isHost ? (
             <div className="mb-4 space-y-4">
-              <p className="text-sm leading-relaxed text-[var(--ink-soft)]">
-                你执红先行。点棋子后再点落点，和 JJ 象棋一样。
-              </p>
               <button
                 type="button"
                 className="game-lobby-primary"
@@ -1266,14 +1263,12 @@ export function XiangqiPage() {
               </button>
             </div>
           ) : null}
-          {!spectating ? (
+          {!spectating && !(isHost && peerReady) ? (
             <p className="text-sm text-[var(--ink-soft)]">
               {isHost
-                ? peerReady
-                  ? '可以开始，红方先行'
-                  : solo
-                    ? '机器人马上就位…'
-                    : '等对方加入后即可开始'
+                ? solo
+                  ? '机器人马上就位…'
+                  : '等对方加入后即可开始'
                 : '等房主开始…'}
             </p>
           ) : null}
@@ -1359,9 +1354,11 @@ export function XiangqiPage() {
                           kingInCheck ? 'is-check' : '',
                           isCapture ? 'is-capture' : '',
                         ].join(' ')}
-                      >
-                        {PIECE_LABEL[cell]}
-                      </span>
+                        style={{
+                          backgroundImage: `url("${assetUrl(`games/xiangqi-pieces/${cell}.webp`)}")`,
+                        }}
+                        aria-hidden
+                      />
                     ) : null}
                   </button>
                 )
@@ -1371,10 +1368,7 @@ export function XiangqiPage() {
 
           <div className="game-gomoku-foot">
             {phase === 'play' ? (
-              <div className="game-gomoku-toolbar">
-                <p className="game-xq-hint">
-                  {selected != null ? '再点亮起的位置落子' : '先点自己的棋子'}
-                </p>
+              <div className="game-gomoku-toolbar justify-end">
                 <div className="game-gomoku-actions">
                   <button
                     type="button"
