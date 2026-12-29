@@ -15,6 +15,7 @@ import {
   isMajorHangMisstep,
   moveHangRisk,
   moveLeavesPieceHung,
+  moveTradeLoss,
   pieceAttacks,
   soloUndoSteps,
   threatenedPieces,
@@ -183,6 +184,31 @@ describe('xiangqi check and ending', () => {
     expect(moveLeavesPieceHung(board, 'red', move)).toBe(true)
     expect(isMajorHangMisstep(board, 'red', move)).toBe(true)
     expect(moveHangRisk(board, 'red', move)).toBe('major')
+  })
+
+  it('only warns when the exchange on the target square loses material', () => {
+    // 开局炮打马：马炮互兑
+    const opening = initialXiangqiBoard()
+    const trade = { from: xiangqiIndex(7, 7), to: xiangqiIndex(0, 7) }
+    expect(moveLeavesPieceHung(opening, 'red', trade)).toBe(true)
+    expect(moveTradeLoss(opening, 'red', trade)).toBe(0)
+    expect(isMajorHangMisstep(opening, 'red', trade)).toBe(false)
+    expect(moveHangRisk(opening, 'red', trade)).toBe('none')
+
+    // 车吃有根兵：亏子
+    const board = emptyXiangqiBoard()
+    put(board, 0, 3, 'bk')
+    put(board, 9, 5, 'rk')
+    put(board, 4, 4, 'bp')
+    put(board, 0, 4, 'br')
+    put(board, 4, 0, 'rr')
+    const bad = { from: xiangqiIndex(4, 0), to: xiangqiIndex(4, 4) }
+    expect(moveTradeLoss(board, 'red', bad)).toBe(8)
+    expect(moveHangRisk(board, 'red', bad)).toBe('major')
+
+    // 己方车保护下走到对方车的攻击范围：互兑
+    put(board, 8, 4, 'rr')
+    expect(moveTradeLoss(board, 'red', bad)).toBe(0)
   })
 
   it('treats pawn hangs as minor risk', () => {

@@ -454,7 +454,55 @@ export function moveLeavesPieceHung(
 
 const MAJOR_HANG_KINDS = new Set<XiangqiKind>(['r', 'n', 'c'])
 
-/** 车马炮等大子走到送吃位，属于明显误点 */
+/** 兑子估值：马炮同价、士象同价，互兑不亏 */
+const TRADE_VALUE: Record<XiangqiKind, number> = {
+  k: 1000,
+  r: 9,
+  n: 4.5,
+  c: 4.5,
+  a: 2,
+  b: 2,
+  p: 1,
+}
+
+function cheapestCapture(board: XiangqiBoard, side: XiangqiSide, to: number): number {
+  let best = -1
+  for (let from = 0; from < board.length; from++) {
+    const piece = board[from]
+    if (!piece || pieceSide(piece) !== side) continue
+    if (best >= 0 && TRADE_VALUE[pieceKind(piece)] >= TRADE_VALUE[pieceKind(board[best]!)]) continue
+    if (!pieceAttacks(board, from, to)) continue
+    if (isInCheck(applyMove(board, { from, to }), side)) continue
+    best = from
+  }
+  return best
+}
+
+/** side 在 to 这一格继续吃子、双方各自算清后能拿到的子力 */
+function exchangeGain(board: XiangqiBoard, side: XiangqiSide, to: number): number {
+  const victim = board[to]
+  if (!victim || pieceSide(victim) === side) return 0
+  const from = cheapestCapture(board, side, to)
+  if (from < 0) return 0
+  const next = applyMove(board, { from, to })
+  const gain = TRADE_VALUE[pieceKind(victim)] - exchangeGain(next, otherSide(side), to)
+  return Math.max(0, gain)
+}
+
+/** 落子后在落点上兑完子，这步净亏了多少；不亏为 0 */
+export function moveTradeLoss(board: XiangqiBoard, side: XiangqiSide, move: XiangqiMove): number {
+  if (!isLegalMove(board, side, move)) return 0
+  const captured = board[move.to]
+  const next = applyMove(board, move)
+  const enemy = otherSide(side)
+  const lost = exchangeGain(next, enemy, move.to)
+  if (lost === 0) return 0
+  if (isInCheck(next, enemy) && legalMoves(next, enemy).length === 0) return 0
+  const won = captured ? TRADE_VALUE[pieceKind(captured)] : 0
+  return Math.max(0, lost - won)
+}
+
+/** 车马炮等大子走到亏子位，属于明显误点 */
 export function isMajorHangMisstep(
   board: XiangqiBoard,
   side: XiangqiSide,
@@ -463,7 +511,7 @@ export function isMajorHangMisstep(
   const piece = board[move.from]
   if (!piece || pieceSide(piece) !== side) return false
   if (!MAJOR_HANG_KINDS.has(pieceKind(piece))) return false
-  return moveLeavesPieceHung(board, side, move)
+  return moveTradeLoss(board, side, move) > 0
 }
 
 export type MoveHangRisk = 'none' | 'minor' | 'major'
@@ -473,8 +521,8 @@ export function moveHangRisk(
   side: XiangqiSide,
   move: XiangqiMove,
 ): MoveHangRisk {
-  if (!moveLeavesPieceHung(board, side, move)) return 'none'
-  return isMajorHangMisstep(board, side, move) ? 'major' : 'minor'
+  if (moveTradeLoss(board, side, move) <= 0) return 'none'
+  return MAJOR_HANG_KINDS.has(pieceKind(board[move.from]!)) ? 'major' : 'minor'
 }
 
 export function hangRiskByTargets(
