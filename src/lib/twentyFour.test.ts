@@ -6,6 +6,7 @@ import {
   formatTwentyFourRank,
   isTwentyFourCards,
   isTwentyFourFaceTile,
+  isTwentyFourHardHand,
   isTwentyFourValue,
   listTwentyFourCombos,
   pickTwentyFourFinishCombo,
@@ -57,6 +58,29 @@ describe('dealTwentyFour', () => {
       const deal = dealTwentyFour(random)
       expect(isTwentyFourCards(deal.cards)).toBe(true)
       expect(checkTwentyFourExpr(deal.cards, deal.solution)).toBe(true)
+    }
+  })
+
+  it('marks classic fraction hands as hard and integer hands as normal', () => {
+    expect(isTwentyFourHardHand([5, 5, 5, 1])).toBe(true)
+    expect(isTwentyFourHardHand([8, 8, 3, 3])).toBe(true)
+    expect(isTwentyFourHardHand([7, 7, 3, 3])).toBe(true)
+    expect(isTwentyFourHardHand([8, 3, 3, 3])).toBe(false)
+    expect(isTwentyFourHardHand([6, 6, 6, 6])).toBe(false)
+    expect(solveTwentyFour([8, 8, 3, 3], { integersOnly: true })).toBeNull()
+  })
+
+  it('deals hard hands that are solvable only with fractions', () => {
+    let seed = 11
+    const random = () => {
+      seed = (seed * 16807) % 2147483647
+      return (seed - 1) / 2147483646
+    }
+    for (let i = 0; i < 8; i++) {
+      const deal = dealTwentyFour(random, 'hard')
+      expect(isTwentyFourCards(deal.cards)).toBe(true)
+      expect(checkTwentyFourExpr(deal.cards, deal.solution)).toBe(true)
+      expect(isTwentyFourHardHand(deal.cards)).toBe(true)
     }
   })
 })

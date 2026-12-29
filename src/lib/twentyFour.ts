@@ -35,6 +35,18 @@ const FALLBACK_DEAL: TwentyFourDeal = {
   cards: [8, 3, 3, 3],
   solution: '8÷(3−8÷3)',
 }
+const FALLBACK_HARD_DEAL: TwentyFourDeal = {
+  cards: [8, 8, 3, 3],
+  solution: '8÷(3−8÷3)',
+}
+
+export type TwentyFourDifficulty = 'normal' | 'hard'
+
+export function isTwentyFourDifficulty(
+  value: unknown,
+): value is TwentyFourDifficulty {
+  return value === 'normal' || value === 'hard'
+}
 
 function gcd(a: number, b: number): number {
   let x = Math.abs(a)
@@ -189,7 +201,10 @@ function isTarget(item: FracItem): boolean {
   return item.d !== 0 && item.n === TWENTY_FOUR_TARGET * item.d
 }
 
-function searchSolution(items: FracItem[]): string | null {
+function searchSolution(
+  items: FracItem[],
+  integersOnly = false,
+): string | null {
   if (items.length === 1) {
     return isTarget(items[0]!) ? items[0]!.expr : null
   }
@@ -203,7 +218,8 @@ function searchSolution(items: FracItem[]): string | null {
         if ((op === '+' || op === '×') && i > j) continue
         const next = combineItems(left, op, right)
         if (!next) continue
-        const found = searchSolution([...rest, next])
+        if (integersOnly && next.d !== 1) continue
+        const found = searchSolution([...rest, next], integersOnly)
         if (found) return found
       }
     }
@@ -417,11 +433,22 @@ export function twentyFourTileOverlapRatio(
   return (w * h) / (tileW * tileH)
 }
 
-/** 找出一种可行解；无解返回 null */
-export function solveTwentyFour(cards: readonly number[]): string | null {
+/** 找出一种可行解；无解返回 null。integersOnly 时中间结果必须是整数 */
+export function solveTwentyFour(
+  cards: readonly number[],
+  opts?: { integersOnly?: boolean },
+): string | null {
   if (!isTwentyFourCards(cards)) return null
-  const found = searchSolution(cards.map(itemFromCard))
+  const found = searchSolution(
+    cards.map(itemFromCard),
+    !!opts?.integersOnly,
+  )
   return found ? tidyExpr(found) : null
+}
+
+/** 有解，但没有任何全程整数解，必须用到分数 */
+export function isTwentyFourHardHand(cards: readonly number[]): boolean {
+  return !!solveTwentyFour(cards) && !solveTwentyFour(cards, { integersOnly: true })
 }
 
 function randomCard(random: () => number): number {
@@ -431,8 +458,53 @@ function randomCard(random: () => number): number {
   )
 }
 
-/** 发一副有解的牌 */
-export function dealTwentyFour(random = Math.random): TwentyFourDeal {
+function shuffleCards(
+  cards: [number, number, number, number],
+  random: () => number,
+): [number, number, number, number] {
+  const next: [number, number, number, number] = [...cards]
+  for (let i = next.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    const tmp = next[i]!
+    next[i] = next[j]!
+    next[j] = tmp
+  }
+  return next
+}
+
+let hardHandsCache: Array<[number, number, number, number]> | null = null
+
+function listTwentyFourHardHands(): Array<[number, number, number, number]> {
+  if (hardHandsCache) return hardHandsCache
+  const hands: Array<[number, number, number, number]> = []
+  for (let a = TWENTY_FOUR_CARD_MIN; a <= TWENTY_FOUR_CARD_MAX; a++) {
+    for (let b = a; b <= TWENTY_FOUR_CARD_MAX; b++) {
+      for (let c = b; c <= TWENTY_FOUR_CARD_MAX; c++) {
+        for (let d = c; d <= TWENTY_FOUR_CARD_MAX; d++) {
+          const cards: [number, number, number, number] = [a, b, c, d]
+          if (isTwentyFourHardHand(cards)) hands.push(cards)
+        }
+      }
+    }
+  }
+  hardHandsCache = hands
+  return hands
+}
+
+/** 发一副有解的牌。困难模式保证有解，且必须用分数 */
+export function dealTwentyFour(
+  random = Math.random,
+  difficulty: TwentyFourDifficulty = 'normal',
+): TwentyFourDeal {
+  if (difficulty === 'hard') {
+    const hands = listTwentyFourHardHands()
+    if (hands.length === 0) return FALLBACK_HARD_DEAL
+    const picked = hands[Math.floor(random() * hands.length)] ?? FALLBACK_HARD_DEAL.cards
+    const cards = shuffleCards(picked, random)
+    const solution = solveTwentyFour(cards)
+    if (solution && isTwentyFourHardHand(cards)) return { cards, solution }
+    return FALLBACK_HARD_DEAL
+  }
   for (let attempt = 0; attempt < 480; attempt++) {
     const cards: [number, number, number, number] = [
       randomCard(random),

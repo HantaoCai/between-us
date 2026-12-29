@@ -30,6 +30,7 @@ import {
   formatTwentyFourRank,
   formatTwentyFourValue,
   isTwentyFourCards,
+  isTwentyFourDifficulty,
   isTwentyFourFaceTile,
   isTwentyFourValue,
   isTwentyFourWinScore,
@@ -43,6 +44,7 @@ import {
   twentyFourTileOverlapRatio,
   twentyFourTilesFromCards,
   type TwentyFourCombo,
+  type TwentyFourDifficulty,
   type TwentyFourTile,
 } from '../../lib/twentyFour'
 
@@ -69,15 +71,22 @@ type SyncMsg = {
   winner: NoteAbout | null
   winExpr: string
   readyNext?: ReadyNext
+  difficulty?: TwentyFourDifficulty
 }
 
 type Msg =
   | { type: 'hello'; who: NoteAbout }
   | { type: 'ready' }
   | { type: 'need-sync' }
+  | { type: 'setup'; difficulty: TwentyFourDifficulty }
   | SyncMsg
   | { type: 'solved'; seq: number; round: number; expr: string }
   | { type: 'ready-next'; who: NoteAbout }
+
+const DIFFICULTY_LABEL: Record<TwentyFourDifficulty, string> = {
+  normal: '普通',
+  hard: '困难',
+}
 
 const ZERO: Score = { her: 0, me: 0 }
 const ZERO_READY: ReadyNext = { her: false, me: false }
@@ -118,6 +127,7 @@ function isSync(raw: Msg): raw is SyncMsg {
   if (msg.winner != null && !isAbout(msg.winner)) return false
   if (typeof msg.winExpr !== 'string' || msg.winExpr.length > 80) return false
   if (msg.readyNext != null && !readReadyNext(msg.readyNext)) return false
+  if (msg.difficulty != null && !isTwentyFourDifficulty(msg.difficulty)) return false
   return true
 }
 
@@ -223,6 +233,7 @@ export function TwentyFourPage() {
   const [myExpr, setMyExpr] = useState('')
   const [waitingHost, setWaitingHost] = useState(false)
   const [readyNext, setReadyNext] = useState<ReadyNext>(ZERO_READY)
+  const [difficulty, setDifficulty] = useState<TwentyFourDifficulty>('normal')
 
   const sessionRef = useRef<RoomSession | null>(null)
   const whoRef = useRef(who)
@@ -241,6 +252,7 @@ export function TwentyFourPage() {
   const pendingSyncRef = useRef<SyncMsg | null>(null)
   const myExprRef = useRef('')
   const readyNextRef = useRef<ReadyNext>(ZERO_READY)
+  const difficultyRef = useRef<TwentyFourDifficulty>('normal')
   const tileSeq = useRef(0)
   const boardRef = useRef<HTMLDivElement | null>(null)
   const tilesRef = useRef<PlacedTile[]>([])
@@ -267,6 +279,7 @@ export function TwentyFourPage() {
   spectatingRef.current = spectating
   tilesRef.current = tiles
   readyNextRef.current = readyNext
+  difficultyRef.current = difficulty
 
   const leavingHubRef = useRef(false)
 
@@ -343,6 +356,7 @@ export function TwentyFourPage() {
       winner: winnerRef.current,
       winExpr: winExprRef.current,
       readyNext: { ...readyNextRef.current },
+      difficulty: difficultyRef.current,
     }
   }
 
@@ -375,6 +389,10 @@ export function TwentyFourPage() {
     stageRef.current = msg.stage
     winnerRef.current = msg.winner
     winExprRef.current = msg.winExpr
+    if (isTwentyFourDifficulty(msg.difficulty)) {
+      difficultyRef.current = msg.difficulty
+      setDifficulty(msg.difficulty)
+    }
     const nextReady =
       msg.stage === 'reveal' ? inferReadyNext(msg.readyNext) : { ...ZERO_READY }
     readyNextRef.current = nextReady
@@ -400,8 +418,23 @@ export function TwentyFourPage() {
     phaseRef.current = 'play'
   }
 
+  function sendSetup() {
+    if (!sessionRef.current?.isHost) return
+    sessionRef.current.sendReliable({
+      type: 'setup',
+      difficulty: difficultyRef.current,
+    })
+  }
+
+  function chooseDifficulty(next: TwentyFourDifficulty) {
+    if (!isHostRef.current || cardsRef.current) return
+    difficultyRef.current = next
+    setDifficulty(next)
+    sendSetup()
+  }
+
   function dealRound(nextRound: number, nextScore: Score) {
-    const deal = dealTwentyFour()
+    const deal = dealTwentyFour(Math.random, difficultyRef.current)
     seqRef.current += 1
     const msg: SyncMsg = {
       type: 'sync',
@@ -415,6 +448,7 @@ export function TwentyFourPage() {
       winner: null,
       winExpr: '',
       readyNext: { ...ZERO_READY },
+      difficulty: difficultyRef.current,
     }
     pendingSyncRef.current = msg
     applySync(msg)
@@ -466,6 +500,7 @@ export function TwentyFourPage() {
       winner: nextWinner,
       winExpr: expr,
       readyNext: { ...ZERO_READY },
+      difficulty: difficultyRef.current,
     }
     pendingSyncRef.current = msg
     applySync(msg)
@@ -481,6 +516,7 @@ export function TwentyFourPage() {
       return
     }
     sendSync()
+    sendSetup()
   }
 
   function onData(raw: unknown) {
@@ -508,6 +544,7 @@ export function TwentyFourPage() {
         sessionRef.current?.sendReliable({ type: 'ready' })
       } else {
         sendSync()
+        sendSetup()
       }
       return
     }
@@ -515,11 +552,23 @@ export function TwentyFourPage() {
       if (sessionRef.current?.isHost) {
         setPeerReady(true)
         sendSync()
+        sendSetup()
       }
       return
     }
     if (msg.type === 'need-sync') {
-      if (sessionRef.current?.isHost) sendSync()
+      if (sessionRef.current?.isHost) {
+        sendSync()
+        sendSetup()
+      }
+      return
+    }
+    if (msg.type === 'setup') {
+      if (sessionRef.current?.isHost) return
+      if (!isTwentyFourDifficulty(msg.difficulty)) return
+      if (cardsRef.current) return
+      difficultyRef.current = msg.difficulty
+      setDifficulty(msg.difficulty)
       return
     }
     if (msg.type === 'sync') {
@@ -615,6 +664,7 @@ export function TwentyFourPage() {
     hello()
     if (sessionRef.current?.isHost) {
       sendSync()
+      sendSetup()
     } else {
       sessionRef.current?.sendReliable({ type: 'ready' })
       sessionRef.current?.sendReliable({ type: 'need-sync' })
@@ -919,6 +969,28 @@ export function TwentyFourPage() {
                 : `四张牌 · 先到 ${TWENTY_FOUR_WIN} 分`
             }
           />
+          <div className="tf-diff">
+            <div className="wall-filter" role="tablist" aria-label="难度">
+              {(['normal', 'hard'] as const).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={difficulty === id}
+                  className={difficulty === id ? 'is-on' : ''}
+                  disabled={!isHost || spectating || busy || !!cards}
+                  onClick={() => chooseDifficulty(id)}
+                >
+                  {DIFFICULTY_LABEL[id]}
+                </button>
+              ))}
+            </div>
+            <p className="tf-diff-note">
+              {difficulty === 'hard'
+                ? '保证有解，但要用到分数，比如 5 5 5 1'
+                : '随机有解题，整数也能算出来'}
+            </p>
+          </div>
           {!spectating && isHost ? (
             <button
               type="button"
@@ -974,7 +1046,7 @@ export function TwentyFourPage() {
             </div>
           </div>
           <p className="tf-round">
-            第 {round} 题 · 先到 {TWENTY_FOUR_WIN} 分
+            第 {round} 题 · {DIFFICULTY_LABEL[difficulty]} · 先到 {TWENTY_FOUR_WIN} 分
           </p>
 
           {stage === 'play' ? (
