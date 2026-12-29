@@ -4175,6 +4175,33 @@ a.game-lobby-ghost {
   color: #2f2a24;
 }
 
+.game-xq-side-tricks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.1rem 0.4rem;
+  margin-top: 0.2rem;
+  padding-inline: 0.2rem;
+  font-size: 0.72rem;
+  font-style: normal;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+}
+
+.game-xq-side-tricks b {
+  color: #9c3b2a;
+  font-weight: 600;
+}
+
+.game-xq-side-tricks i {
+  font-style: normal;
+  white-space: nowrap;
+}
+
+.game-xq-opening-item.game-xq-side-item {
+  align-content: start;
+}
+
 .game-xq-opening-item.game-xq-side-item[aria-pressed='true'] {
   border-color: rgba(156, 59, 42, 0.5);
 }

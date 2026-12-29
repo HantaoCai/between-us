@@ -2007,7 +2007,8 @@ function XiangqiSetup({
     </button>
   )
   const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
-  const tricks = XIANGQI_OPENINGS.filter((o) => o.trick && xiangqiTrickPlayerSide(o.id) === side)
+  const tricksFor = (s: XiangqiSide) => XIANGQI_OPENINGS.filter((o) => o.trick && xiangqiTrickPlayerSide(o.id) === s)
+  const tricks = tricksFor(side)
   return (
     <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`} ref={onStart ? fitOpeningPopover : undefined}>
       <p className="game-xq-opening-hint">先后手</p>
@@ -2022,6 +2023,12 @@ function XiangqiSetup({
           >
             <span>{s === 'red' ? '先手' : '后手'}</span>
             <small>{s === 'red' ? '执红先走' : '执黑后走'}</small>
+            <em className="game-xq-side-tricks">
+              <b>飞刀</b>
+              {tricksFor(s).map((o) => (
+                <i key={o.id}>{o.name}</i>
+              ))}
+            </em>
           </button>
         ))}
       </div>
