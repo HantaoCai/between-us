@@ -46,7 +46,6 @@ import {
 } from '../../lib/xiangqi'
 import { xiangqiMateName } from '../../lib/xiangqiMate'
 import { boardAfterMoves } from '../../lib/xiangqiAdvice'
-import { isPikafishReady } from '../../lib/pikafish'
 import { useXiangqiAdvice } from '../../lib/useXiangqiAdvice'
 import {
   readXiangqiLevel,
@@ -101,10 +100,19 @@ const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-jiang2'
 const PIECE_ORDER = 'rncabpk'
 const RECORD_KEY = 'between-us:xiangqi-record'
+const ADVICE_KEY = 'between-us:xiangqi-advice'
 
 function readShowRecord(): boolean {
   try {
     return localStorage.getItem(RECORD_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function readAdviceOn(): boolean {
+  try {
+    return localStorage.getItem(ADVICE_KEY) === '1'
   } catch {
     return false
   }
@@ -234,6 +242,7 @@ export function XiangqiPage() {
   const [history, setHistory] = useState<XiangqiPlayed[]>([])
   const moveCount = history.length
   const [showRecord, setShowRecord] = useState(readShowRecord)
+  const [adviceOn, setAdviceOn] = useState(readAdviceOn)
   const [opening, setOpening] = useState(() => xiangqiOpeningForSide(readXiangqiOpening(), readXiangqiSoloSide()))
   const [openingOpen, setOpeningOpen] = useState(false)
   const [soloSide, setSoloSide] = useState(readXiangqiSoloSide)
@@ -1493,7 +1502,7 @@ export function XiangqiPage() {
   }
 
   const advice = useXiangqiAdvice(shown, shownSide, sandbox ? 'sandbox' : 'live')
-  const canAdvise = sandbox ? !sandOver : playable && !spectating && !undoAsk
+  const canAdvise = adviceOn && (sandbox ? !sandOver : playable && !spectating && !undoAsk)
   const adviceNow = canAdvise ? advice.current : null
   const adviceMove = adviceNow?.move ?? null
 
@@ -1511,6 +1520,17 @@ export function XiangqiPage() {
     saveXiangqiLevel('advice', id)
     setAdviceLevel(id)
     if (canAdvise) runAdvice(id)
+  }
+
+  function toggleAdvice() {
+    const next = !adviceOn
+    setAdviceOn(next)
+    if (!next) advice.cancel()
+    try {
+      localStorage.setItem(ADVICE_KEY, next ? '1' : '0')
+    } catch {
+      /* ignore */
+    }
   }
 
   function runAdvice(level: XiangqiLevelId) {
@@ -1917,13 +1937,25 @@ export function XiangqiPage() {
                 </button>
                 <button
                   type="button"
-                  className="game-xq-record-toggle game-xq-advice-toggle"
-                  disabled={!canAdvise}
-                  aria-pressed={!!adviceNow}
-                  onClick={askAdvice}
+                  role="switch"
+                  aria-checked={adviceOn}
+                  className="game-xq-record-toggle"
+                  onClick={toggleAdvice}
                 >
-                  AI 支招
+                  <span className="game-xq-switch" aria-hidden />
+                  支招
                 </button>
+                {adviceOn ? (
+                  <button
+                    type="button"
+                    className="game-xq-record-toggle game-xq-advice-toggle"
+                    disabled={!canAdvise}
+                    aria-pressed={!!adviceNow}
+                    onClick={askAdvice}
+                  >
+                    AI 支招
+                  </button>
+                ) : null}
                 <button type="button" className="game-btn game-btn-sm" onClick={closeSandbox}>
                   退出沙盘
                 </button>
@@ -1942,6 +1974,18 @@ export function XiangqiPage() {
                     棋谱
                   </button>
                   {phase === 'play' && !spectating ? (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={adviceOn}
+                      className="game-xq-record-toggle"
+                      onClick={toggleAdvice}
+                    >
+                      <span className="game-xq-switch" aria-hidden />
+                      支招
+                    </button>
+                  ) : null}
+                  {adviceOn && phase === 'play' && !spectating ? (
                     <button
                       type="button"
                       className="game-xq-record-toggle game-xq-advice-toggle"
@@ -1996,7 +2040,7 @@ export function XiangqiPage() {
               <div className="game-xq-advice-box">
                 <div className="game-xq-advice" role="status" aria-live="polite">
                   {adviceNow.thinking ? (
-                    <span>{isPikafishReady() ? '皮卡鱼正在想…' : '正在载入皮卡鱼…'}</span>
+                    <span>AI 正在想…</span>
                   ) : adviceMove ? (
                     <>
                       <span>
@@ -2007,7 +2051,7 @@ export function XiangqiPage() {
                       </button>
                     </>
                   ) : (
-                    <span>皮卡鱼这会儿没想出好棋</span>
+                    <span>AI 这会儿没想出好棋</span>
                   )}
                 </div>
                 <div className="game-xq-advice-levels" role="group" aria-label="支招等级">
@@ -2541,7 +2585,7 @@ function XiangqiSetup({
         ))}
       </div>
       <p className="game-xq-opening-hint" id="xq-bot-level">
-        电脑难度（皮卡鱼）
+        电脑难度
       </p>
       <div className="game-xq-level-list" role="group" aria-labelledby="xq-bot-level">
         {XIANGQI_LEVELS.map((l) => (
