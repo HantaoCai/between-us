@@ -18,6 +18,7 @@ import {
   pieceAttacks,
   soloUndoSteps,
   xiangqiIndex,
+  xiangqiRecord,
   type XiangqiBoard,
   type XiangqiPiece,
   type XiangqiPlayed,
@@ -216,6 +217,25 @@ describe('xiangqi check and ending', () => {
     expect(soloUndoSteps([red, black], 'red')).toBe(2)
     expect(soloUndoSteps([red], 'black')).toBe(0)
     expect(soloUndoSteps([red, black], 'black')).toBe(1)
+  })
+
+  it('lists the whole game as red and black notation rows', () => {
+    let board = initialXiangqiBoard()
+    const history: XiangqiPlayed[] = []
+    for (const move of [
+      { from: xiangqiIndex(7, 7), to: xiangqiIndex(7, 4) },
+      { from: xiangqiIndex(0, 7), to: xiangqiIndex(2, 6) },
+      { from: xiangqiIndex(9, 7), to: xiangqiIndex(7, 6) },
+    ]) {
+      const res = playMove(board, move)!
+      board = res.board
+      history.push(res.played)
+    }
+    expect(xiangqiRecord(board, history)).toEqual([
+      { round: 1, red: '炮二平五', black: '馬8进7' },
+      { round: 2, red: '傌二进三', black: null },
+    ])
+    expect(xiangqiRecord(initialXiangqiBoard(), [])).toEqual([])
   })
 
   it('writes JJ-style notation for a cannon shift', () => {

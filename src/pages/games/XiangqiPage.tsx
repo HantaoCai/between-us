@@ -27,9 +27,11 @@ import {
   XIANGQI_CELLS,
   XIANGQI_COLS,
   XIANGQI_ROWS,
+  xiangqiRecord,
   type XiangqiBoard,
   type XiangqiPiece,
   type XiangqiPlayed,
+  type XiangqiRecordRow,
   type XiangqiSide,
 } from '../../lib/xiangqi'
 import { xiangqiMateName } from '../../lib/xiangqiMate'
@@ -65,6 +67,15 @@ const RULE =
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-shuai1'
+const RECORD_KEY = 'between-us:xiangqi-record'
+
+function readShowRecord(): boolean {
+  try {
+    return localStorage.getItem(RECORD_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 type Phase = 'lobby' | 'wait' | 'play' | 'done'
 type EndReason = 'mate' | 'stalemate' | 'resign'
@@ -177,7 +188,9 @@ export function XiangqiPage() {
   const [endReason, setEndReason] = useState<EndReason | null>(null)
   const [lastMove, setLastMove] = useState<LastMove | null>(null)
   const [lastNote, setLastNote] = useState('')
-  const [moveCount, setMoveCount] = useState(0)
+  const [history, setHistory] = useState<XiangqiPlayed[]>([])
+  const moveCount = history.length
+  const [showRecord, setShowRecord] = useState(readShowRecord)
   const [selected, setSelected] = useState<number | null>(null)
   const [blunderFlash, setBlunderFlash] = useState<number | null>(null)
   const [moveHint, setMoveHint] = useState('')
@@ -368,7 +381,7 @@ export function XiangqiPage() {
       piece: m.piece,
       captured: m.captured,
     }))
-    setMoveCount(saved.moves.length)
+    setHistory(historyRef.current)
     const last = saved.moves[saved.moves.length - 1]
     setLastNote(last ? formatMove(undoPlayed(saved.cells as XiangqiBoard, {
       from: last.from,
@@ -604,7 +617,7 @@ export function XiangqiPage() {
     setLastMove(null)
     setLastNote('')
     historyRef.current = []
-    setMoveCount(0)
+    setHistory([])
     setMoveHint('')
     setSelected(null)
     clearUndoAsk()
@@ -674,7 +687,7 @@ export function XiangqiPage() {
       piece: m.piece,
       captured: m.captured,
     }))
-    setMoveCount(msg.moves.length)
+    setHistory(historyRef.current)
     const lastPlayed = historyRef.current[historyRef.current.length - 1]
     setLastNote(
       lastPlayed
@@ -743,7 +756,7 @@ export function XiangqiPage() {
       ...historyRef.current,
       { from, to, piece, captured },
     ]
-    setMoveCount(historyRef.current.length)
+    setHistory(historyRef.current)
     setMoveHint('')
     setSelected(null)
     blunderConfirmRef.current = null
@@ -781,7 +794,7 @@ export function XiangqiPage() {
     setBoard(next)
     const rest = history.slice(0, -1)
     historyRef.current = rest
-    setMoveCount(rest.length)
+    setHistory(rest)
     const prev = rest.length > 0 ? rest[rest.length - 1]! : null
     lastRef.current = prev ? { from: prev.from, to: prev.to } : null
     setLastMove(lastRef.current)
@@ -1263,6 +1276,21 @@ export function XiangqiPage() {
     return out
   }, [selected, mine, phase, board, mySide])
 
+  const record = useMemo(
+    () => (showRecord ? xiangqiRecord(board, history) : []),
+    [showRecord, board, history],
+  )
+
+  function toggleRecord() {
+    const next = !showRecord
+    setShowRecord(next)
+    try {
+      localStorage.setItem(RECORD_KEY, next ? '1' : '0')
+    } catch {
+      /* ignore */
+    }
+  }
+
   function viewToBoard(view: number): number {
     return flip ? XIANGQI_CELLS - 1 - view : view
   }
@@ -1351,7 +1379,7 @@ export function XiangqiPage() {
       ) : null}
 
       {inMatch ? (
-        <div className="game-gomoku-screen">
+        <div className={`game-gomoku-screen${showRecord ? ' is-xq-record' : ''}`}>
           {spectating ? (
             <div className="mb-2">
               <SpectatorBanner />
@@ -1479,9 +1507,21 @@ export function XiangqiPage() {
             </div>
           </div>
 
+          {showRecord ? <XiangqiRecord rows={record} /> : null}
+
           <div className="game-gomoku-foot">
-            {phase === 'play' || (solo && phase === 'done' && !spectating) ? (
-              <div className="game-gomoku-toolbar justify-end">
+            <div className="game-gomoku-toolbar">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showRecord}
+                className="game-xq-record-toggle"
+                onClick={toggleRecord}
+              >
+                <span className="game-xq-switch" aria-hidden />
+                棋谱
+              </button>
+              {phase === 'play' || (solo && phase === 'done' && !spectating) ? (
                 <div className="game-gomoku-actions">
                   <button
                     type="button"
@@ -1502,8 +1542,8 @@ export function XiangqiPage() {
                     </button>
                   ) : null}
                 </div>
-              </div>
-            ) : null}
+              ) : null}
+            </div>
 
             {phase === 'done' && winner ? (
               <div className="game-gomoku-end">
@@ -1673,6 +1713,44 @@ function PositionMark({ x, y, col }: { x: number; y: number; col: number }) {
         />
       ))}
     </g>
+  )
+}
+
+function XiangqiRecord({ rows }: { rows: XiangqiRecordRow[] }) {
+  const listRef = useRef<HTMLOListElement>(null)
+  const lastRow = rows[rows.length - 1]
+  const tail = lastRow ? `${lastRow.round}-${lastRow.red}-${lastRow.black}` : ''
+  const lastSide: XiangqiSide = lastRow?.black != null ? 'black' : 'red'
+
+  useEffect(() => {
+    const list = listRef.current
+    if (list) list.scrollTop = list.scrollHeight
+  }, [tail])
+
+  return (
+    <section className="game-xq-record" aria-label="本局棋谱">
+      <div className="game-xq-record-row game-xq-record-head" aria-hidden>
+        <span>回合</span>
+        <span className="is-red">红方</span>
+        <span className="is-black">黑方</span>
+      </div>
+      <ol ref={listRef} className="game-xq-record-list" tabIndex={0}>
+        {rows.length === 0 ? <li className="game-xq-record-empty">还没开局</li> : null}
+        {rows.map((row) => (
+          <li key={row.round} className="game-xq-record-row">
+            <span className="game-xq-record-round">{row.round}</span>
+            {(['red', 'black'] as const).map((side) => (
+              <span
+                key={side}
+                className={`is-${side}${row === lastRow && side === lastSide ? ' is-current' : ''}`}
+              >
+                {row[side] ?? ''}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 

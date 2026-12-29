@@ -3980,6 +3980,162 @@ a.game-lobby-ghost {
   }
 }
 
+.is-xq-record .game-xq-board {
+  width: min(100%, 22.5rem, calc((100dvh - 26rem) * 9 / 10));
+}
+
+.game-shell-dense:has(.is-xq-record) {
+  overflow-y: auto;
+}
+
+.is-xq-record .game-gomoku-foot {
+  min-height: 0;
+}
+
+.game-xq-record-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.game-xq-switch {
+  position: relative;
+  width: 1.9rem;
+  height: 1.1rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-soft) 28%, transparent);
+  transition: background 0.15s ease;
+}
+
+.game-xq-switch::after {
+  content: '';
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: #fffaf0;
+  box-shadow: 0 1px 2px rgba(28, 36, 32, 0.25);
+  transition: transform 0.15s ease;
+}
+
+.game-xq-record-toggle[aria-checked='true'] {
+  color: var(--ink);
+}
+
+.game-xq-record-toggle[aria-checked='true'] .game-xq-switch {
+  background: var(--leaf);
+}
+
+.game-xq-record-toggle[aria-checked='true'] .game-xq-switch::after {
+  transform: translateX(0.8rem);
+}
+
+.game-xq-record {
+  width: min(100%, 22.5rem);
+  margin-inline: auto;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid rgba(122, 82, 30, 0.28);
+  border-radius: 0.45rem;
+  background: rgba(255, 248, 232, 0.72);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.game-xq-record-row {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr 1fr;
+  align-items: center;
+  padding: 0 0.6rem;
+}
+
+.game-xq-record-row > span {
+  justify-self: start;
+  padding: 0 0.3rem;
+  border-radius: 0.25rem;
+}
+
+.game-xq-record-head {
+  padding-block: 0.15rem;
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+  border-bottom: 1px solid rgba(122, 82, 30, 0.18);
+  background: rgba(210, 174, 104, 0.22);
+}
+
+.game-xq-record-list {
+  height: 5.1rem;
+  margin: 0;
+  padding: 0.1rem 0;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.game-xq-record .is-red {
+  color: #b42318;
+}
+
+.game-xq-record .is-black {
+  color: var(--ink);
+}
+
+.game-xq-record-round {
+  font-size: 0.7rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.game-xq-record .is-current {
+  background: rgba(224, 162, 26, 0.28);
+}
+
+.game-xq-record-empty {
+  padding-top: 0.6rem;
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+/* 宽屏把棋谱放到棋盘右侧，棋盘保持原尺寸 */
+@media (min-width: 960px) {
+  .is-xq-record .game-xq-board {
+    width: min(100%, 22.5rem, calc((100dvh - 16.8rem) * 9 / 10));
+  }
+
+  .is-xq-record .game-gomoku-foot {
+    min-height: 6.5rem;
+  }
+
+  .game-xq-record {
+    position: fixed;
+    top: 2.8rem;
+    left: calc(50% + 12.5rem);
+    width: 13.5rem;
+    margin: 0;
+  }
+
+  .game-xq-record-list {
+    height: 22rem;
+  }
+}
+
+@media (max-height: 780px) and (min-width: 960px) {
+  .is-xq-record .game-xq-board {
+    width: min(100%, calc((100dvh - 15.2rem) * 9 / 10));
+  }
+}
+
 @media (max-height: 780px) {
   .game-xq-board {
     width: min(100%, calc((100dvh - 15.2rem) * 9 / 10));

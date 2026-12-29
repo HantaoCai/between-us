@@ -565,6 +565,33 @@ export function formatMove(
   return `${prefix}${verb}${stepLabel(side, to.row - from.row)}`
 }
 
+export type XiangqiRecordRow = { round: number; red: string | null; black: string | null }
+
+/** 从当前局面倒推整局棋谱，按回合排成红黑两列 */
+export function xiangqiRecord(
+  board: XiangqiBoard,
+  history: readonly XiangqiPlayed[],
+): XiangqiRecordRow[] {
+  const notes: string[] = []
+  let before = board
+  for (let i = history.length - 1; i >= 0; i--) {
+    const played = history[i]!
+    before = undoPlayed(before, played)
+    notes[i] = formatMove(before, played)
+  }
+  const rows: XiangqiRecordRow[] = []
+  history.forEach((played, i) => {
+    const side = pieceSide(played.piece)
+    let row = rows[rows.length - 1]
+    if (!row || side === 'red' || row.black != null) {
+      row = { round: rows.length + 1, red: null, black: null }
+      rows.push(row)
+    }
+    row[side] = notes[i]!
+  })
+  return rows
+}
+
 export function sideForPlayer(
   redPlayer: 'her' | 'me',
   who: 'her' | 'me',
