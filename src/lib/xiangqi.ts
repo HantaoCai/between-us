@@ -405,6 +405,14 @@ export function soloUndoSteps(history: readonly XiangqiPlayed[], side: XiangqiSi
 
 export const XIANGQI_QUIET_DRAW = 80
 
+const QUIET_WARNINGS = [60, 70] as const
+
+/** 连续未吃子到 60、70 步时的提醒，多留一步以免被对方应着盖掉 */
+export function quietDrawWarning(history: readonly XiangqiPlayed[]): number | null {
+  const quiet = quietMoveCount(history)
+  return QUIET_WARNINGS.find((mark) => quiet === mark || quiet === mark + 1) ?? null
+}
+
 /** 自上一次吃子以来连续走了多少步（双方各算一步） */
 export function quietMoveCount(history: readonly XiangqiPlayed[]): number {
   let count = 0

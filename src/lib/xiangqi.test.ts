@@ -17,6 +17,7 @@ import {
   moveLeavesPieceHung,
   moveTradeLoss,
   pieceAttacks,
+  quietDrawWarning,
   quietMoveCount,
   repeatsPosition,
   xiangqiFoulMove,
@@ -307,6 +308,12 @@ describe('xiangqi check and ending', () => {
     expect(quietMoveCount([])).toBe(0)
     expect(quietMoveCount([quiet, capture])).toBe(0)
     expect(quietMoveCount([capture, ...Array<XiangqiPlayed>(80).fill(quiet)])).toBe(XIANGQI_QUIET_DRAW)
+    const after = (n: number) => [capture, ...Array<XiangqiPlayed>(n).fill(quiet)]
+    expect(quietDrawWarning(after(59))).toBeNull()
+    expect(quietDrawWarning(after(60))).toBe(60)
+    expect(quietDrawWarning(after(62))).toBeNull()
+    expect(quietDrawWarning(after(70))).toBe(70)
+    expect(quietDrawWarning([...after(69), capture])).toBeNull()
   })
 
   it('writes JJ-style notation for a cannon shift', () => {

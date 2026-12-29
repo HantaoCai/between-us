@@ -22,6 +22,7 @@ import {
   legalMovesFrom,
   PIECE_LABEL,
   pieceSide,
+  quietDrawWarning,
   quietMoveCount,
   XIANGQI_QUIET_DRAW,
   xiangqiFoulMove,
@@ -1368,6 +1369,8 @@ export function XiangqiPage() {
           .map((piece) => PIECE_LABEL[piece])
           .join('、')}${threatList.length > 4 ? `等${threatList.length}子` : ''}下一步可能被吃`
 
+  const quietWarning = phase === 'play' && !over ? quietDrawWarning(history) : null
+
   function viewToBoard(view: number): number {
     return flip ? XIANGQI_CELLS - 1 - view : view
   }
@@ -1650,6 +1653,12 @@ export function XiangqiPage() {
 
             {solo && openingOpen ? (
               <XiangqiOpeningPicker inMatch value={opening} onPick={pickOpening} />
+            ) : null}
+
+            {quietWarning && !undoAsk && !moveHint ? (
+              <p className="game-xq-threat-hint game-xq-quiet-hint" role="status">
+                已连续 {quietWarning} 步未吃子，{XIANGQI_QUIET_DRAW} 步仍未吃子将判和
+              </p>
             ) : null}
 
             {threatText && !undoAsk && !moveHint ? (

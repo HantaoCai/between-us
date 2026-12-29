@@ -4050,6 +4050,10 @@ a.game-lobby-ghost {
   color: #b42318;
 }
 
+.game-xq-quiet-hint {
+  color: #8a5a1c;
+}
+
 .game-xq-foot {
   position: relative;
   justify-content: flex-start;
