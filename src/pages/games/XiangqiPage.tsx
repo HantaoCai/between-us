@@ -2007,8 +2007,7 @@ function XiangqiSetup({
     </button>
   )
   const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
-  const tricksFor = (s: XiangqiSide) => XIANGQI_OPENINGS.filter((o) => o.trick && xiangqiTrickPlayerSide(o.id) === s)
-  const tricks = tricksFor(side)
+  const tricks = XIANGQI_OPENINGS.filter((o) => o.trick && xiangqiTrickPlayerSide(o.id) === side)
   return (
     <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`} ref={onStart ? fitOpeningPopover : undefined}>
       <p className="game-xq-opening-hint" id="xq-side">
@@ -2025,12 +2024,6 @@ function XiangqiSetup({
           >
             <span>我执{s === 'red' ? '红 · 先手' : '黑 · 后手'}</span>
             <small>电脑执{s === 'red' ? '黑后走' : '红先走'}</small>
-            <em className="game-xq-side-tricks">
-              <b>电脑可走飞刀</b>
-              {tricksFor(s).map((o) => (
-                <i key={o.id}>{o.name}</i>
-              ))}
-            </em>
           </button>
         ))}
       </div>
@@ -2049,7 +2042,7 @@ function XiangqiSetup({
         </div>
         <div role="group" aria-labelledby="xq-trick-opening">
           <p className="game-xq-opening-hint game-xq-sub-hint game-xq-trick-hint" id="xq-trick-opening">
-            <b>电脑飞刀</b> 非正统开局，对战高手不利
+            <b>飞刀开局</b> 电脑飞刀开局，正着不利
           </p>
           <div className="game-xq-opening-list is-trick">
             {tricks.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
