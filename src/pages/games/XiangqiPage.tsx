@@ -1994,13 +1994,12 @@ function XiangqiSetup({
   onStart?: () => void
 }) {
   const botSide: XiangqiSide = side === 'red' ? 'black' : 'red'
-  const item = (id: string, name: string, first: string, disabled = false) => (
+  const item = (id: string, name: string, first: string) => (
     <button
       key={id}
       type="button"
       aria-pressed={opening === id}
       className="game-xq-opening-item"
-      disabled={disabled}
       onClick={() => onOpening(id)}
     >
       <span>{name}</span>
@@ -2008,7 +2007,7 @@ function XiangqiSetup({
     </button>
   )
   const classic = XIANGQI_OPENINGS.filter((o) => !o.trick)
-  const tricks = XIANGQI_OPENINGS.filter((o) => o.trick)
+  const tricks = XIANGQI_OPENINGS.filter((o) => o.trick && xiangqiTrickPlayerSide(o.id) === side)
   return (
     <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`} ref={onStart ? fitOpeningPopover : undefined}>
       <p className="game-xq-opening-hint">先后手</p>
@@ -2043,15 +2042,8 @@ function XiangqiSetup({
           <p className="game-xq-opening-hint game-xq-sub-hint game-xq-trick-hint" id="xq-trick-opening">
             <b>飞刀布局</b> 非正统开局，对战高手不利
           </p>
-          <p className="game-xq-trick-side-hint">
-            飞刀按原谱固定先后手，灰掉的请先切到{side === 'red' ? '后手' : '先手'}
-          </p>
           <div className="game-xq-opening-list is-trick">
-            {tricks.map((o) => {
-              const need = xiangqiTrickPlayerSide(o.id)
-              if (need && need !== side) return item(o.id, o.name, `需选${need === 'red' ? '先手' : '后手'}`, true)
-              return item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide))
-            })}
+            {tricks.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
           </div>
         </div>
       </div>
