@@ -12,12 +12,17 @@ export type TwentyFourDeal = {
   solution: string
 }
 
+export type TwentyFourSuit = '♠' | '♥' | '♦' | '♣'
+
 export type TwentyFourTile = {
   id: string
   n: number
   d: number
   expr: string
+  suit?: TwentyFourSuit
 }
+
+const TWENTY_FOUR_SUITS: TwentyFourSuit[] = ['♠', '♥', '♦', '♣']
 
 type FracItem = {
   n: number
@@ -63,14 +68,53 @@ export function formatTwentyFourValue(n: number, d: number): string {
   return `${n}/${d}`
 }
 
+/** 24 点里 A=1、J=11、Q=12、K=13 */
+export function formatTwentyFourRank(n: number): string {
+  if (n === 1) return 'A'
+  if (n === 11) return 'J'
+  if (n === 12) return 'Q'
+  if (n === 13) return 'K'
+  return String(n)
+}
+
+export function twentyFourSuitColor(
+  suit: TwentyFourSuit,
+): 'red' | 'black' {
+  return suit === '♥' || suit === '♦' ? 'red' : 'black'
+}
+
+export function isTwentyFourFaceTile(tile: TwentyFourTile): boolean {
+  return (
+    !!tile.suit &&
+    tile.d === 1 &&
+    tile.n >= TWENTY_FOUR_CARD_MIN &&
+    tile.n <= TWENTY_FOUR_CARD_MAX &&
+    tile.expr === String(tile.n)
+  )
+}
+
+function shuffledTwentyFourSuits(
+  random: () => number = Math.random,
+): TwentyFourSuit[] {
+  const suits = [...TWENTY_FOUR_SUITS]
+  for (let i = suits.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[suits[i], suits[j]] = [suits[j]!, suits[i]!]
+  }
+  return suits
+}
+
 export function twentyFourTilesFromCards(
   cards: readonly number[],
+  random: () => number = Math.random,
 ): TwentyFourTile[] {
+  const suits = shuffledTwentyFourSuits(random)
   return cards.map((card, i) => ({
     id: `c${i}-${card}`,
     n: card,
     d: 1,
     expr: String(card),
+    suit: suits[i % suits.length],
   }))
 }
 

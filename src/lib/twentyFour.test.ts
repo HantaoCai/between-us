@@ -3,7 +3,9 @@ import {
   checkTwentyFourExpr,
   combineTwentyFourTiles,
   dealTwentyFour,
+  formatTwentyFourRank,
   isTwentyFourCards,
+  isTwentyFourFaceTile,
   isTwentyFourValue,
   listTwentyFourCombos,
   pickTwentyFourFinishCombo,
@@ -56,6 +58,18 @@ describe('dealTwentyFour', () => {
       expect(isTwentyFourCards(deal.cards)).toBe(true)
       expect(checkTwentyFourExpr(deal.cards, deal.solution)).toBe(true)
     }
+  })
+})
+
+describe('twentyFourTilesFromCards', () => {
+  it('maps A J Q K to 1 11 12 13 and gives each card a suit', () => {
+    expect(formatTwentyFourRank(1)).toBe('A')
+    expect(formatTwentyFourRank(11)).toBe('J')
+    expect(formatTwentyFourRank(12)).toBe('Q')
+    expect(formatTwentyFourRank(13)).toBe('K')
+    const tiles = twentyFourTilesFromCards([1, 11, 12, 13], () => 0)
+    expect(tiles.map((tile) => tile.suit).sort()).toEqual(['♣', '♠', '♥', '♦'].sort())
+    expect(tiles.every((tile) => isTwentyFourFaceTile(tile))).toBe(true)
   })
 })
 

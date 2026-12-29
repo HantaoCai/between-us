@@ -27,8 +27,10 @@ import { usePeerSessionGuard } from '../../lib/usePeerSessionGuard'
 import {
   checkTwentyFourExpr,
   dealTwentyFour,
+  formatTwentyFourRank,
   formatTwentyFourValue,
   isTwentyFourCards,
+  isTwentyFourFaceTile,
   isTwentyFourValue,
   isTwentyFourWinScore,
   listTwentyFourCombos,
@@ -37,6 +39,7 @@ import {
   TWENTY_FOUR_TILE_H,
   TWENTY_FOUR_TILE_W,
   TWENTY_FOUR_WIN,
+  twentyFourSuitColor,
   twentyFourTileOverlapRatio,
   twentyFourTilesFromCards,
   type TwentyFourCombo,
@@ -44,7 +47,7 @@ import {
 } from '../../lib/twentyFour'
 
 const RULE =
-  '四张牌拖到一起叠上，选出能算出的数字，重复到得到 24。先算出 24 的人拿下这一题，先到 7 分赢。'
+  '四张扑克牌拖到一起叠上，选出能算出的数字，重复到得到 24。A 算 1，J 算 11，Q 算 12，K 算 13。先算出 24 的人拿下这一题，先到 7 分赢。'
 
 type Phase = 'lobby' | 'wait' | 'play' | 'done'
 type Stage = 'play' | 'reveal' | 'done'
@@ -141,6 +144,44 @@ function scatterTiles(cards: readonly number[]): PlacedTile[] {
     x: (spots[i]?.x ?? 30) + Math.round(Math.random() * 8 - 4),
     y: (spots[i]?.y ?? 30) + Math.round(Math.random() * 8 - 4),
   }))
+}
+
+function TwentyFourTileFace({ tile }: { tile: PlacedTile }) {
+  if (isTwentyFourFaceTile(tile) && tile.suit) {
+    const rank = formatTwentyFourRank(tile.n)
+    const red = twentyFourSuitColor(tile.suit) === 'red'
+    return (
+      <span className={red ? 'tf-card is-red' : 'tf-card is-black'}>
+        <span className="tf-card-corner is-tl">
+          <span className={rank === '10' ? 'tf-card-rank is-wide' : 'tf-card-rank'}>
+            {rank}
+          </span>
+          <span className="tf-card-suit">{tile.suit}</span>
+        </span>
+        <span className="tf-card-pip">
+          {tile.n >= 11 || tile.n === 1 ? rank : tile.suit}
+        </span>
+        <span className="tf-card-corner is-br">
+          <span className={rank === '10' ? 'tf-card-rank is-wide' : 'tf-card-rank'}>
+            {rank}
+          </span>
+          <span className="tf-card-suit">{tile.suit}</span>
+        </span>
+      </span>
+    )
+  }
+  return (
+    <>
+      <span className="tf-tile-value">
+        {formatTwentyFourValue(tile.n, tile.d)}
+      </span>
+      {tile.expr !== String(tile.n) || tile.d !== 1 ? (
+        <span className="tf-tile-expr">
+          {presentTwentyFourExpr(tile.expr)}
+        </span>
+      ) : null}
+    </>
+  )
 }
 
 function overlapRatio(
@@ -949,6 +990,7 @@ export function TwentyFourPage() {
                     type="button"
                     className={[
                       'tf-tile',
+                      isTwentyFourFaceTile(tile) ? 'is-card' : 'is-result',
                       combo && (combo.a === tile.id || combo.b === tile.id)
                         ? 'is-hot'
                         : '',
@@ -958,15 +1000,13 @@ export function TwentyFourPage() {
                     style={{ left: `${tile.x}%`, top: `${tile.y}%` }}
                     disabled={locked}
                     onPointerDown={(e) => onTilePointerDown(e, tile.id)}
+                    aria-label={
+                      isTwentyFourFaceTile(tile) && tile.suit
+                        ? `${formatTwentyFourRank(tile.n)}${tile.suit}`
+                        : formatTwentyFourValue(tile.n, tile.d)
+                    }
                   >
-                    <span className="tf-tile-value">
-                      {formatTwentyFourValue(tile.n, tile.d)}
-                    </span>
-                    {tile.expr !== String(tile.n) || tile.d !== 1 ? (
-                      <span className="tf-tile-expr">
-                        {presentTwentyFourExpr(tile.expr)}
-                      </span>
-                    ) : null}
+                    <TwentyFourTileFace tile={tile} />
                   </button>
                 ))}
               </div>
