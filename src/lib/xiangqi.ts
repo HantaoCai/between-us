@@ -394,6 +394,15 @@ export function undoPlayed(board: XiangqiBoard, played: XiangqiPlayed): XiangqiB
   return next
 }
 
+/** 人机悔棋要退回的步数：自己上一手，外加对方随后的应着 */
+export function soloUndoSteps(history: readonly XiangqiPlayed[], side: XiangqiSide): number {
+  const last = history[history.length - 1]
+  if (!last) return 0
+  if (pieceSide(last.piece) === side) return 1
+  const prev = history[history.length - 2]
+  return prev && pieceSide(prev.piece) === side ? 2 : 0
+}
+
 function isLegalMove(board: XiangqiBoard, side: XiangqiSide, move: XiangqiMove): boolean {
   const piece = board[move.from]
   if (!piece || pieceSide(piece) !== side) return false

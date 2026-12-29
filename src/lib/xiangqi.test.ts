@@ -6,6 +6,8 @@ import {
   emptyXiangqiBoard,
   formatMove,
   initialXiangqiBoard,
+  playMove,
+  undoPlayed,
   isInCheck,
   kingsFace,
   legalMoves,
@@ -14,9 +16,11 @@ import {
   moveHangRisk,
   moveLeavesPieceHung,
   pieceAttacks,
+  soloUndoSteps,
   xiangqiIndex,
   type XiangqiBoard,
   type XiangqiPiece,
+  type XiangqiPlayed,
 } from './xiangqi'
 import { pickXiangqiMove } from './xiangqiAi'
 
@@ -190,6 +194,28 @@ describe('xiangqi check and ending', () => {
     expect(moveLeavesPieceHung(board, 'red', move)).toBe(true)
     expect(isMajorHangMisstep(board, 'red', move)).toBe(false)
     expect(moveHangRisk(board, 'red', move)).toBe('minor')
+  })
+
+  it('restores the captured piece when undoing a move', () => {
+    const board = initialXiangqiBoard()
+    const from = xiangqiIndex(7, 7)
+    const to = xiangqiIndex(0, 7)
+    const played = playMove(board, { from, to })
+    expect(played).not.toBeNull()
+    expect(played!.played.captured).toBe('bn')
+    const restored = undoPlayed(played!.board, played!.played)
+    expect(restored[from]).toBe('rc')
+    expect(restored[to]).toBe('bn')
+  })
+
+  it('rewinds the player move together with the bot reply in solo undo', () => {
+    const red: XiangqiPlayed = { from: 58, to: 49, piece: 'rp', captured: null }
+    const black: XiangqiPlayed = { from: 19, to: 82, piece: 'bc', captured: 'rn' }
+    expect(soloUndoSteps([], 'red')).toBe(0)
+    expect(soloUndoSteps([red], 'red')).toBe(1)
+    expect(soloUndoSteps([red, black], 'red')).toBe(2)
+    expect(soloUndoSteps([red], 'black')).toBe(0)
+    expect(soloUndoSteps([red, black], 'black')).toBe(1)
   })
 
   it('writes JJ-style notation for a cannon shift', () => {

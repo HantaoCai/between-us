@@ -22,6 +22,7 @@ import {
   PIECE_LABEL,
   pieceSide,
   sideForPlayer,
+  soloUndoSteps,
   undoPlayed,
   XIANGQI_CELLS,
   XIANGQI_COLS,
@@ -58,7 +59,8 @@ import {
 import { usePeerGameSession } from '../../lib/usePeerGameSession'
 import { assetUrl } from '../../lib/assetUrl'
 
-const RULE = '红先黑后。将死或困毙对方获胜。自己走完可申请悔棋，需对方同意；可认输。'
+const RULE =
+  '红先黑后。将死或困毙对方获胜。人机悔棋退回自己上一手和对方应着。双人自己走完可申请悔棋，需对方同意。可认输。'
 const RED_FILES = ['九', '八', '七', '六', '五', '四', '三', '二', '一'] as const
 const BLACK_FILES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 const PIECE_CACHE = 'v=kai-shuai1'
@@ -793,7 +795,10 @@ export function XiangqiPage() {
     setPhase('play')
     setMoveHint('')
     setSelected(null)
+    blunderConfirmRef.current = null
+    setBlunderFlash(null)
     clearUndoAsk()
+    placeLockRef.current = false
     persistRoom()
     return true
   }
@@ -1066,9 +1071,28 @@ export function XiangqiPage() {
     setSelected(null)
   }
 
+  function requestSoloUndo() {
+    if (spectating || rematch.ask) return
+    const side = sideForPlayer(redRef.current, whoRef.current)
+    const steps = soloUndoSteps(historyRef.current, side)
+    if (steps === 0) return
+    for (let i = 0; i < steps; i++) {
+      const last = historyRef.current[historyRef.current.length - 1]!
+      applyUndo({ from: last.from, to: last.to })
+    }
+    // 换 seq 丢掉还在路上的人机应着，再用 sync 对齐人机局面
+    seqRef.current += 1
+    persistRoom()
+    sessionRef.current?.sendReliable(buildSync())
+  }
+
   function requestUndo() {
-    if (winnerRef.current) return
     if (undoAskRef.current) return
+    if (solo) {
+      requestSoloUndo()
+      return
+    }
+    if (winnerRef.current) return
     const move = lastRef.current
     if (!move || historyRef.current.length === 0) return
     if (lastMoveBy() !== whoRef.current) return
@@ -1206,12 +1230,17 @@ export function XiangqiPage() {
   const inMatch = phase === 'play' || phase === 'done'
   const mine = turn === who && !winner
   const lastBy = lastMove ? lastMoveBy() : null
-  const canAskUndo =
-    !winner &&
-    phase === 'play' &&
-    !undoAsk &&
-    moveCount > 0 &&
-    lastBy === who
+  const canAskUndo = solo
+    ? !spectating &&
+      !undoAsk &&
+      !rematch.ask &&
+      inMatch &&
+      (lastBy === who || moveCount >= 2)
+    : !winner &&
+      phase === 'play' &&
+      !undoAsk &&
+      moveCount > 0 &&
+      lastBy === who
   const canResign = mine && phase === 'play' && !undoAsk
   const flip = !spectating && mySide === 'black'
   const turnSide = sideForPlayer(redPlayer, turn)
@@ -1450,7 +1479,7 @@ export function XiangqiPage() {
           </div>
 
           <div className="game-gomoku-foot">
-            {phase === 'play' ? (
+            {phase === 'play' || (solo && phase === 'done' && !spectating) ? (
               <div className="game-gomoku-toolbar justify-end">
                 <div className="game-gomoku-actions">
                   <button
@@ -1461,14 +1490,16 @@ export function XiangqiPage() {
                   >
                     {undoAsk === 'waiting' ? '悔棋中…' : '悔棋'}
                   </button>
-                  <button
-                    type="button"
-                    className="game-btn game-btn-danger game-btn-sm"
-                    disabled={!canResign}
-                    onClick={requestResign}
-                  >
-                    认输
-                  </button>
+                  {phase === 'play' ? (
+                    <button
+                      type="button"
+                      className="game-btn game-btn-danger game-btn-sm"
+                      disabled={!canResign}
+                      onClick={requestResign}
+                    >
+                      认输
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
