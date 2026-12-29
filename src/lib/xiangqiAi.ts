@@ -24,7 +24,16 @@ const VALUE: Record<string, number> = {
 const MATE = 900_000
 const STALE = 800_000
 
-type SearchBudget = { nodes: number; cap: number }
+type SearchBudget = {
+  nodes: number
+  cap: number
+  deadline: number
+  aborted: boolean
+}
+
+const DEFAULT_MAX_DEPTH = 5
+const DEFAULT_TIME_MS = 1200
+const DEFAULT_NODE_CAP = 400_000
 
 function material(board: XiangqiBoard, side: XiangqiSide): number {
   let score = 0
@@ -66,6 +75,19 @@ function captureScore(board: XiangqiBoard, move: XiangqiMove): number {
   return (VALUE[pieceKind(victim)] ?? 0) + 20
 }
 
+function timedOut(budget: SearchBudget): boolean {
+  if (budget.aborted) return true
+  if (budget.nodes > budget.cap) {
+    budget.aborted = true
+    return true
+  }
+  if ((budget.nodes & 63) === 0 && Date.now() >= budget.deadline) {
+    budget.aborted = true
+    return true
+  }
+  return false
+}
+
 function search(
   board: XiangqiBoard,
   side: XiangqiSide,
@@ -76,7 +98,7 @@ function search(
   budget: SearchBudget,
 ): number {
   budget.nodes += 1
-  if (budget.nodes > budget.cap) return evaluate(board, root)
+  if (timedOut(budget)) return evaluate(board, root)
 
   const moves = legalMoves(board, side)
   if (moves.length === 0) {
@@ -123,19 +145,13 @@ function search(
   return best
 }
 
-/** 本地搜索选一步；没有合法着法时返回 null */
-export function pickXiangqiMove(
+function searchRoot(
   board: XiangqiBoard,
   side: XiangqiSide,
-  opts?: { depth?: number; nodeCap?: number },
-): XiangqiMove | null {
-  const moves = legalMoves(board, side)
-  if (moves.length === 0) return null
-  if (moves.length === 1) return moves[0]!
-
-  const depth = opts?.depth ?? 3
-  const budget: SearchBudget = { nodes: 0, cap: opts?.nodeCap ?? 14_000 }
-  const ordered = moveOrder(board, moves)
+  depth: number,
+  ordered: XiangqiMove[],
+  budget: SearchBudget,
+): { move: XiangqiMove; complete: boolean } {
   let best = ordered[0]!
   let bestScore = -Infinity
   let alpha = -Infinity
@@ -143,6 +159,7 @@ export function pickXiangqiMove(
   for (const move of ordered) {
     const next = applyMove(board, move)
     const score = search(next, otherSide(side), depth - 1, alpha, Infinity, side, budget)
+    if (budget.aborted) return { move: best, complete: false }
     // 同分时偏向吃子，避免来回空走
     const ranked = score + captureScore(board, move) * 0.01
     if (ranked > bestScore) {
@@ -150,6 +167,38 @@ export function pickXiangqiMove(
       best = move
     }
     if (score > alpha) alpha = score
+  }
+  return { move: best, complete: true }
+}
+
+/** 本地搜索选一步；没有合法着法时返回 null */
+export function pickXiangqiMove(
+  board: XiangqiBoard,
+  side: XiangqiSide,
+  opts?: { depth?: number; nodeCap?: number; timeMs?: number },
+): XiangqiMove | null {
+  const moves = legalMoves(board, side)
+  if (moves.length === 0) return null
+  if (moves.length === 1) return moves[0]!
+
+  const maxDepth = opts?.depth ?? DEFAULT_MAX_DEPTH
+  const timeMs = opts?.timeMs ?? (opts?.depth != null ? 60_000 : DEFAULT_TIME_MS)
+  const ordered = moveOrder(board, moves)
+  const deadline = Date.now() + timeMs
+  const startDepth = opts?.depth != null ? maxDepth : 2
+  let best = ordered[0]!
+
+  for (let depth = startDepth; depth <= maxDepth; depth++) {
+    if (depth > startDepth && Date.now() >= deadline) break
+    const budget: SearchBudget = {
+      nodes: 0,
+      cap: opts?.nodeCap ?? DEFAULT_NODE_CAP,
+      deadline,
+      aborted: false,
+    }
+    const result = searchRoot(board, side, depth, ordered, budget)
+    if (!result.complete) break
+    best = result.move
   }
   return best
 }

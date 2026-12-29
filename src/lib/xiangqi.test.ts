@@ -181,6 +181,6 @@ describe('xiangqi ai', () => {
     const move = pickXiangqiMove(board, 'red')
     expect(move).not.toBeNull()
     expect(canMove(board, 'red', move!)).toBe(true)
-    expect(Date.now() - started).toBeLessThan(1500)
+    expect(Date.now() - started).toBeLessThan(2000)
   })
 })
