@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { EnterRoomGate } from '../../components/EnterRoomGate'
 import { GameShell } from '../../components/GameShell'
@@ -226,6 +226,41 @@ function FishingCardFace({
         </span>
       </span>
     </span>
+  )
+}
+
+function FishingLastMove({ last, actor }: { last: FishingLast | null; actor: string }) {
+  if (!last) {
+    return (
+      <div className="fish-last">
+        <p className="fish-seat-label">上一手渔获</p>
+        <div className="fish-last-cards">
+          <p className="fish-last-empty">还没出牌</p>
+        </div>
+      </div>
+    )
+  }
+  const cards = last.kind === 'catch' ? [...last.hand, last.table] : [last.card]
+  const heading =
+    last.kind === 'catch'
+      ? `${actor}的渔获 +${fishingScore(cards)} 分`
+      : `${actor}扔下`
+  return (
+    <div className="fish-last" role="status">
+      <p className="fish-seat-label" aria-hidden>{heading}</p>
+      <span className="sr-only">{lastNoteOf(last, () => actor)}</span>
+      <div
+        className={cards.length > 3 ? 'fish-last-cards is-crowded' : 'fish-last-cards'}
+        aria-hidden
+      >
+        {cards.map((card, i) => (
+          <Fragment key={fishingCardId(card)}>
+            {i > 0 ? <span className="fish-last-plus">+</span> : null}
+            <FishingCardFace card={card} />
+          </Fragment>
+        ))}
+      </div>
+    </div>
   )
 }
 
@@ -959,6 +994,14 @@ export function FishingPage() {
   const oppScore = fishingScore(game.caught[opp] ?? [])
   const herScore = fishingScore(game.caught.her)
   const meScore = fishingScore(game.caught.me)
+  const lastBy = game.last?.by
+  const lastActor = !lastBy
+    ? ''
+    : spectating
+      ? aboutLabel(lastBy)
+      : lastBy === who
+        ? '你'
+        : peerName
 
   return (
     <GameShell
@@ -1063,27 +1106,25 @@ export function FishingPage() {
               {spectating
                 ? `她 ${herScore} · 他 ${meScore} · 牌堆 ${game.deck.length}`
                 : `你 ${myScore} · ${peerName} ${oppScore} · 牌堆 ${game.deck.length}`}
-              {game.last
-                ? ` · ${lastNoteOf(game.last, (actor) =>
-                    spectating
-                      ? aboutLabel(actor)
-                      : actor === who
-                        ? '你'
-                        : peerName,
-                  )}`
-                : ''}
             </p>
           </div>
 
-          <div className="fish-opp">
-            <p className="fish-seat-label">
-              {spectating ? '她' : peerName} · {oppCount} 张
-            </p>
-            <div className="fish-row">
-              {Array.from({ length: spectating ? game.hands.her.length : oppCount }, (_, i) => (
-                <FishingCardFace key={`opp-${i}`} hidden />
-              ))}
+          <div className="fish-top">
+            <div className="fish-opp">
+              <p className="fish-seat-label">
+                {spectating ? '她' : peerName} · {oppCount} 张
+              </p>
+              <div className="fish-row">
+                {Array.from({ length: spectating ? game.hands.her.length : oppCount }, (_, i) => (
+                  <FishingCardFace key={`opp-${i}`} hidden />
+                ))}
+              </div>
             </div>
+            <FishingLastMove
+              key={lastActor ? lastNoteOf(game.last, () => lastActor) : 'none'}
+              last={game.last}
+              actor={lastActor}
+            />
           </div>
 
           <div className="fish-pond">
