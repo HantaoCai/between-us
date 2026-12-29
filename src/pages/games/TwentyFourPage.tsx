@@ -168,7 +168,7 @@ function TwentyFourTileFace({ tile }: { tile: PlacedTile }) {
           </span>
           <span className="tf-card-suit">{tile.suit}</span>
         </span>
-        <span className="tf-card-pip">{tile.suit}</span>
+        <span className="tf-card-pip">{tile.n}</span>
         <span className="tf-card-corner is-br">
           <span className={rank === '10' ? 'tf-card-rank is-wide' : 'tf-card-rank'}>
             {rank}
