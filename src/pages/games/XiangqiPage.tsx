@@ -1591,7 +1591,7 @@ export function XiangqiPage() {
       ) : null}
 
       {inMatch ? (
-        <div className={`game-gomoku-screen${recordShown ? ' is-xq-record' : ''}`}>
+        <div className={`game-gomoku-screen${recordShown ? ' is-xq-record' : ''}${sandbox ? ' is-xq-sandbox' : ''}`}>
           {spectating ? (
             <div className="mb-2">
               <SpectatorBanner />
@@ -1600,7 +1600,7 @@ export function XiangqiPage() {
           {sandbox ? (
             <div className="game-gomoku-status">
               <p className="text-sm text-[var(--ink)]">
-                <span className="game-xq-sandbox-tag">沙盘</span>
+                <span className="game-xq-sandbox-tag">沙盘推演</span>
                 {sandOver
                   ? `${sideLabel(otherSide(shownSide))}${sandOutcome === 'mate' ? '将死' : '困毙'}对方`
                   : shownCheck
@@ -1612,7 +1612,7 @@ export function XiangqiPage() {
                   ? `实战 · 对方走了 ${lastNote}`
                   : sandbox.moves.length
                     ? `已推演 ${sandbox.moves.length} 手`
-                    : '可替双方落子'}
+                    : '不影响实战'}
               </p>
             </div>
           ) : (
@@ -1675,7 +1675,7 @@ export function XiangqiPage() {
               ))}
             </div>
             <div className="game-xq-grid" role="grid" aria-label={sandbox ? '沙盘棋盘' : '象棋棋盘'}>
-              <XiangqiLines flip={flip} />
+              <XiangqiLines flip={flip} sandbox={!!sandbox} />
               {threats.size > 0 ? <XiangqiThreats threats={threats} flip={flip} /> : null}
               {Array.from({ length: XIANGQI_CELLS }, (_, view) => {
                 const index = viewToBoard(view)
@@ -1792,7 +1792,7 @@ export function XiangqiPage() {
                     按实战重推
                   </button>
                 ) : null}
-                <button type="button" className="game-btn game-btn-ghost game-btn-sm" onClick={() => setSandbox(null)}>
+                <button type="button" className="game-btn game-btn-sm" onClick={() => setSandbox(null)}>
                   退出沙盘
                 </button>
               </div>
@@ -1942,7 +1942,7 @@ export function XiangqiPage() {
   )
 }
 
-function XiangqiLines({ flip }: { flip: boolean }) {
+function XiangqiLines({ flip, sandbox = false }: { flip: boolean; sandbox?: boolean }) {
   const marks = [...PAWN_MARKS, ...CANNON_MARKS]
   const riverY = 5
 
@@ -2006,7 +2006,7 @@ function XiangqiLines({ flip }: { flip: boolean }) {
         textAnchor="middle"
         dominantBaseline="middle"
       >
-        楚河
+        {sandbox ? (flip ? '推演' : '沙盘') : '楚河'}
       </text>
       <text
         className="game-xq-river"
@@ -2016,7 +2016,7 @@ function XiangqiLines({ flip }: { flip: boolean }) {
         textAnchor="middle"
         dominantBaseline="middle"
       >
-        汉界
+        {sandbox ? (flip ? '沙盘' : '推演') : '汉界'}
       </text>
     </svg>
   )
