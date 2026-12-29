@@ -180,17 +180,39 @@ function TwentyFourTileFace({ tile }: { tile: PlacedTile }) {
       </span>
     )
   }
+  const value = formatTwentyFourValue(tile.n, tile.d)
+  const wide = value.length >= 3
+  const showExpr = tile.expr !== String(tile.n) || tile.d !== 1
   return (
-    <>
-      <span className="tf-tile-value">
-        {formatTwentyFourValue(tile.n, tile.d)}
+    <span className="tf-card is-black">
+      <span className="tf-card-corner is-tl">
+        <span className={wide ? 'tf-card-rank is-wide' : 'tf-card-rank'}>
+          {value}
+        </span>
       </span>
-      {tile.expr !== String(tile.n) || tile.d !== 1 ? (
+      <span
+        className={[
+          'tf-card-pip',
+          'is-result',
+          wide ? 'is-wide' : '',
+          showExpr ? 'has-expr' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+      >
+        {value}
+      </span>
+      {showExpr ? (
         <span className="tf-tile-expr">
           {presentTwentyFourExpr(tile.expr)}
         </span>
       ) : null}
-    </>
+      <span className="tf-card-corner is-br">
+        <span className={wide ? 'tf-card-rank is-wide' : 'tf-card-rank'}>
+          {value}
+        </span>
+      </span>
+    </span>
   )
 }
 

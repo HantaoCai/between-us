@@ -6853,8 +6853,7 @@ a.game-lobby-ghost {
 }
 
 .tf-tile.is-result {
-  background:
-    linear-gradient(180deg, #fffdf8 0%, #f7f1e4 100%);
+  background: #fffefb;
 }
 
 .tf-tile:active {
@@ -6925,16 +6924,23 @@ a.game-lobby-ghost {
   line-height: 1;
 }
 
-.tf-tile-value {
-  font-family: var(--font-display);
-  font-size: 1.78rem;
-  line-height: 1;
+.tf-card-pip.is-result.has-expr {
+  padding-bottom: 0.85rem;
+}
+
+.tf-card-pip.is-wide {
+  font-size: 1.12rem;
+  letter-spacing: -0.03em;
 }
 
 .tf-tile-expr {
-  max-width: 4.3rem;
+  position: absolute;
+  left: 0.28rem;
+  right: 0.28rem;
+  bottom: 1.18rem;
   overflow: hidden;
-  color: var(--ink-soft);
+  color: #5c5348;
+  font-family: var(--font-display);
   font-size: 0.58rem;
   line-height: 1.2;
   text-align: center;
