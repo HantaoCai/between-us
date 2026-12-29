@@ -7754,6 +7754,17 @@ a.game-lobby-ghost {
   align-items: center;
 }
 
+/* 桌面预留两行，牌数在一两行之间变化时下方手牌不跳动 */
+.fish-row.is-pond {
+  align-content: flex-start;
+  align-items: flex-start;
+  min-height: calc(4.45rem * 2 + 0.4rem);
+}
+
+.fish-row.is-pond .fish-card-btn {
+  display: flex;
+}
+
 .fish-pond {
   border-radius: 1rem;
   background:
@@ -8027,6 +8038,10 @@ a.game-lobby-ghost {
 
   .fish-last-cards {
     min-height: 4.05rem;
+  }
+
+  .fish-row.is-pond {
+    min-height: calc(4.05rem * 2 + 0.4rem);
   }
 }
 
