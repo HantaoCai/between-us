@@ -1653,7 +1653,7 @@ export function XiangqiPage() {
                     aria-expanded={openingOpen}
                     onClick={() => setOpeningOpen((open) => !open)}
                   >
-                    开局 · {xiangqiOpeningName(xiangqiOpeningForSide(opening, mySide))}
+                    电脑 · {xiangqiOpeningName(xiangqiOpeningForSide(opening, mySide))}
                   </button>
                 ) : null}
               </div>
@@ -1729,7 +1729,7 @@ export function XiangqiPage() {
                   onAsk={askRestart}
                   onAccept={() => rematch.accept()}
                   onReject={() => rematch.reject()}
-                  askLabel={solo && xiangqiTrickPlayerSide(opening) ? '再来一局 · 沿用飞刀布局' : '申请再来一局 · 红黑互换'}
+                  askLabel={solo && xiangqiTrickPlayerSide(opening) ? '再来一局 · 电脑沿用飞刀' : '申请再来一局 · 红黑互换'}
                 />
               </div>
             ) : null}
@@ -2011,8 +2011,10 @@ function XiangqiSetup({
   const tricks = tricksFor(side)
   return (
     <div className={`game-xq-opening${onStart ? ' is-popover' : ''}`} ref={onStart ? fitOpeningPopover : undefined}>
-      <p className="game-xq-opening-hint">先后手</p>
-      <div className="game-xq-side-list" role="group" aria-label="先后手">
+      <p className="game-xq-opening-hint" id="xq-side">
+        我方先后手
+      </p>
+      <div className="game-xq-side-list" role="group" aria-labelledby="xq-side">
         {(['red', 'black'] as const).map((s) => (
           <button
             key={s}
@@ -2021,10 +2023,10 @@ function XiangqiSetup({
             className={`game-xq-opening-item game-xq-side-item is-${s}`}
             onClick={() => onSide(s)}
           >
-            <span>{s === 'red' ? '先手' : '后手'}</span>
-            <small>{s === 'red' ? '执红先走' : '执黑后走'}</small>
+            <span>我执{s === 'red' ? '红 · 先手' : '黑 · 后手'}</span>
+            <small>电脑执{s === 'red' ? '黑后走' : '红先走'}</small>
             <em className="game-xq-side-tricks">
-              <b>飞刀</b>
+              <b>电脑可走飞刀</b>
               {tricksFor(s).map((o) => (
                 <i key={o.id}>{o.name}</i>
               ))}
@@ -2047,7 +2049,7 @@ function XiangqiSetup({
         </div>
         <div role="group" aria-labelledby="xq-trick-opening">
           <p className="game-xq-opening-hint game-xq-sub-hint game-xq-trick-hint" id="xq-trick-opening">
-            <b>飞刀布局</b> 非正统开局，对战高手不利
+            <b>电脑飞刀</b> 非正统开局，对战高手不利
           </p>
           <div className="game-xq-opening-list is-trick">
             {tricks.map((o) => item(o.id, o.name, xiangqiOpeningFirst(o.id, botSide)))}
