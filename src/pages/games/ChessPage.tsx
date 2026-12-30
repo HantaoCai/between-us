@@ -2024,22 +2024,23 @@ export function ChessPage() {
               <div className="game-xq-advice-box">
                 <div className="game-xq-advice" role="status" aria-live="polite">
                   {adviceNow.thinking ? (
-                    <span>AI 正在想…</span>
+                    <span className="game-xq-advice-thinking">正在推演…</span>
                   ) : adviceMove ? (
                     <>
-                      <span>
-                        AI 支招{sandbox ? ` · ${sideLabel(shownSide)}` : ''}：<b>{formatMove(shown, adviceMove)}</b>
+                      <span className="game-xq-advice-text">
+                        {sandbox ? `${sideLabel(shownSide)}建议` : '支招'}
+                        <b>{formatMove(shown, adviceMove)}</b>
                       </span>
-                      <button type="button" onClick={followAdvice}>
+                      <button type="button" className="game-xq-advice-apply" onClick={followAdvice}>
                         照着走
                       </button>
                     </>
                   ) : (
-                    <span>AI 这会儿没想出好棋</span>
+                    <span className="game-xq-advice-thinking">暂无合适推荐</span>
                   )}
                 </div>
                 <div className="game-xq-advice-levels" role="group" aria-label="支招等级">
-                  <span>支招等级</span>
+                  <span>档位</span>
                   {CHESS_LEVELS.map((l) => (
                     <button
                       key={l.id}
