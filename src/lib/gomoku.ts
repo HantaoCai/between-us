@@ -107,36 +107,6 @@ export function checkWinAfterMove(
   return false
 }
 
-/** 以落子为中心的 9 格线段，边界外或对方子记为 O，空为 .，己方为 X */
-function lineChars(
-  board: GomokuBoard,
-  row: number,
-  col: number,
-  dr: number,
-  dc: number,
-  stone: Stone,
-): string {
-  const opp = otherStone(stone)
-  let s = ''
-  for (let i = -4; i <= 4; i++) {
-    const r = row + dr * i
-    const c = col + dc * i
-    if (i === 0) {
-      s += 'X'
-      continue
-    }
-    if (!inBounds(r, c)) {
-      s += 'O'
-      continue
-    }
-    const cell = board[gomokuIndex(r, c)]
-    if (cell === opp) s += 'O'
-    else if (cell === stone) s += 'X'
-    else s += '.'
-  }
-  return s
-}
-
 const DIRS = [
   [0, 1],
   [1, 0],
@@ -144,54 +114,103 @@ const DIRS = [
   [1, -1],
 ] as const
 
-/**
- * 该方向是否形成四（活四/冲四）：含落子点的某个 5 格窗口里恰有 4 子 + 1 空。
- * 含「三空一」XXX.X / X.XXX、「二空二」XX.XX 等。
- */
-function hasFourOnLine(line: string): boolean {
-  // line 长度 9，中心下标 4；窗口必须盖住中心落子
-  for (let start = 0; start <= 4; start++) {
-    if (start > 4 || start + 5 <= 4) continue
-    const w = line.slice(start, start + 5)
-    let x = 0
-    let empty = 0
-    let blocked = false
-    for (const c of w) {
-      if (c === 'X') x++
-      else if (c === '.') empty++
-      else blocked = true
-    }
-    if (!blocked && x === 4 && empty === 1) return true
-  }
-  return false
-}
-
-/** 活四：两端可延伸的四连 .XXXX. */
-function hasLiveFourOnLine(line: string): boolean {
-  return line.includes('.XXXX.')
-}
-
-/**
- * 在空位落子后，该方向会不会出现活四。
- * 用于判定「活三」：存在一步能走成活四的点。
- */
-function wouldLiveFourOnDir(
+function spanAt(
   board: GomokuBoard,
   row: number,
   col: number,
   dr: number,
   dc: number,
   stone: Stone,
+): { neg: number; pos: number; len: number } {
+  let neg = 0
+  for (let s = 1; s < GOMOKU_SIZE; s++) {
+    if (getCell(board, row - dr * s, col - dc * s) !== stone) break
+    neg = s
+  }
+  let pos = 0
+  for (let s = 1; s < GOMOKU_SIZE; s++) {
+    if (getCell(board, row + dr * s, col + dc * s) !== stone) break
+    pos = s
+  }
+  return { neg, pos, len: neg + pos + 1 }
+}
+
+/** 在空位 (r, c) 放入 stone 后，沿 (dr, dc) 能否形成包含参考点 (refR, refC) 的合法五连 */
+function formsWinningFiveWith(
+  board: GomokuBoard,
+  r: number,
+  c: number,
+  refR: number,
+  refC: number,
+  dr: number,
+  dc: number,
+  stone: Stone,
+  forbidden: boolean,
 ): boolean {
-  if (!inBounds(row, col)) return false
-  if (getCell(board, row, col) != null) return false
-  const next = withMove(board, row, col, stone)
-  return hasLiveFourOnLine(lineChars(next, row, col, dr, dc, stone))
+  if (!inBounds(r, c) || getCell(board, r, c) != null) return false
+  let neg = 0
+  for (let s = 1; s < GOMOKU_SIZE; s++) {
+    if (getCell(board, r - dr * s, c - dc * s) !== stone) break
+    neg = s
+  }
+  let pos = 0
+  for (let s = 1; s < GOMOKU_SIZE; s++) {
+    if (getCell(board, r + dr * s, c + dc * s) !== stone) break
+    pos = s
+  }
+  const len = neg + pos + 1
+  const win = stone === 'black' && forbidden ? len === 5 : len >= 5
+  if (!win) return false
+  const step = dr !== 0 ? (refR - r) / dr : (refC - c) / dc
+  return step >= -neg && step <= pos
+}
+
+/** 统计该方向上包含 (row, col) 的有效成五空位 */
+function winningSpotsOnDir(
+  board: GomokuBoard,
+  row: number,
+  col: number,
+  dr: number,
+  dc: number,
+  stone: Stone,
+  forbidden: boolean,
+): Array<[number, number]> {
+  const spots: Array<[number, number]> = []
+  for (let k = -4; k <= 4; k++) {
+    if (k === 0) continue
+    const r = row + dr * k
+    const c = col + dc * k
+    if (formsWinningFiveWith(board, r, c, row, col, dr, dc, stone, forbidden)) {
+      spots.push([r, c])
+    }
+  }
+  return spots
 }
 
 /**
- * 落子后该方向是否形成活三：线上存在空位，补上后能在同一方向成活四。
- * 比单纯匹配 .XXX. / .XX.X. 更稳，能盖住「连三 + 跳三」等组合。
+ * 该方向有效「四」的数量：
+ * - 1 个成五点：冲四（1）
+ * - >=2 个成五点且当前连续 4 子（.XXXX.）：1 个活四（1）
+ * - >=2 个成五点且不连续（如 X.X[X]X.X）：同线双冲四（2，触发四四禁手）
+ */
+function countFoursOnDir(
+  board: GomokuBoard,
+  row: number,
+  col: number,
+  dr: number,
+  dc: number,
+  stone: Stone,
+  forbidden: boolean,
+): number {
+  const spots = winningSpotsOnDir(board, row, col, dr, dc, stone, forbidden)
+  if (spots.length === 0) return 0
+  if (spots.length === 1) return 1
+  return spanAt(board, row, col, dr, dc, stone).len === 4 ? 1 : 2
+}
+
+/**
+ * 落子后该方向是否形成活三：当前尚未成有效四，但线上存在合法达四空位，
+ * 补上后能在同一方向形成两端均可成五的连续四子（黑棋禁手局还要求达四点本身非禁手）。
  */
 function hasLiveThreeOnDir(
   board: GomokuBoard,
@@ -200,17 +219,27 @@ function hasLiveThreeOnDir(
   dr: number,
   dc: number,
   stone: Stone,
+  forbidden = false,
+  depth = 0,
 ): boolean {
-  const line = lineChars(board, row, col, dr, dc, stone)
-  if (hasFourOnLine(line)) return false
+  if (winningSpotsOnDir(board, row, col, dr, dc, stone, forbidden).length > 0) return false
 
   for (let i = -4; i <= 4; i++) {
     if (i === 0) continue
     const r = row + dr * i
     const c = col + dc * i
-    if (!inBounds(r, c)) continue
-    if (getCell(board, r, c) != null) continue
-    if (wouldLiveFourOnDir(board, r, c, dr, dc, stone)) return true
+    if (!inBounds(r, c) || getCell(board, r, c) != null) continue
+    const next = withMove(board, r, c, stone)
+    const sp = spanAt(next, r, c, dr, dc, stone)
+    if (sp.len !== 4) continue
+    const step = dr !== 0 ? (row - r) / dr : (col - c) / dc
+    if (step < -sp.neg || step > sp.pos) continue
+    if (winningSpotsOnDir(next, row, col, dr, dc, stone, forbidden).length >= 2) {
+      if (stone === 'black' && forbidden && depth < 2) {
+        if (getBlackForbiddenKind(board, r, c, true, depth + 1) != null) continue
+      }
+      return true
+    }
   }
   return false
 }
@@ -238,6 +267,7 @@ export function getBlackForbiddenKind(
   row: number,
   col: number,
   forbidden: boolean,
+  depth = 0,
 ): BlackForbiddenKind | null {
   if (!forbidden) return null
   if (getCell(board, row, col) != null) return null
@@ -252,9 +282,9 @@ export function getBlackForbiddenKind(
   let threes = 0
   let fours = 0
   for (const [dr, dc] of DIRS) {
-    const line = lineChars(next, row, col, dr, dc, 'black')
-    if (hasFourOnLine(line)) fours++
-    else if (hasLiveThreeOnDir(next, row, col, dr, dc, 'black')) threes++
+    const f = countFoursOnDir(next, row, col, dr, dc, 'black', true)
+    if (f > 0) fours += f
+    else if (hasLiveThreeOnDir(next, row, col, dr, dc, 'black', true, depth)) threes++
   }
   if (fours >= 2) return 'double-four'
   if (threes >= 2) return 'double-three'
@@ -352,7 +382,7 @@ export function findRunMarks(
   ): boolean {
     for (const i of cells) {
       const { row, col } = gomokuRowCol(i)
-      if (hasLiveThreeOnDir(board, row, col, dr, dc, threatStone)) return true
+      if (hasLiveThreeOnDir(board, row, col, dr, dc, threatStone, forbidden)) return true
     }
     return false
   }

@@ -82,11 +82,15 @@ function lineThreatScore(board: GomokuBoard, row: number, col: number, stone: St
   for (const [dr, dc] of dirs) {
     let n = 1
     for (let s = 1; s < 5; s++) {
-      if (next[gomokuIndex(row + dr * s, col + dc * s)] !== stone) break
+      const rr = row + dr * s
+      const cc = col + dc * s
+      if (!inBounds(rr, cc) || next[gomokuIndex(rr, cc)] !== stone) break
       n++
     }
     for (let s = 1; s < 5; s++) {
-      if (next[gomokuIndex(row - dr * s, col - dc * s)] !== stone) break
+      const rr = row - dr * s
+      const cc = col - dc * s
+      if (!inBounds(rr, cc) || next[gomokuIndex(rr, cc)] !== stone) break
       n++
     }
     if (n >= 5) score += 100000
