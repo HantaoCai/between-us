@@ -239,7 +239,6 @@ export function ChessPage() {
   const [openingOpen, setOpeningOpen] = useState(false)
   const [soloSide, setSoloSide] = useState(readChessSoloSide)
   const [botLevel, setBotLevel] = useState(() => readChessLevel('bot'))
-  const [adviceLevel, setAdviceLevel] = useState(() => readChessLevel('advice'))
   const [selected, setSelected] = useState<number | null>(null)
   const [sandbox, setSandbox] = useState<Sandbox | null>(null)
   const [blunderFlash, setBlunderFlash] = useState<number | null>(null)
@@ -1524,14 +1523,7 @@ export function ChessPage() {
       advice.cancel()
       return
     }
-    runAdvice(adviceLevel)
-  }
-
-  function pickAdviceLevel(id: ChessLevelId) {
-    if (id === adviceLevel) return
-    saveChessLevel('advice', id)
-    setAdviceLevel(id)
-    if (canAdvise) runAdvice(id)
+    runAdvice('hell')
   }
 
   function setAdviceEnabled(next: boolean) {
@@ -1953,7 +1945,7 @@ export function ChessPage() {
                     aria-pressed={!!adviceNow}
                     onClick={askAdvice}
                   >
-                    AI 支招
+                    支招
                   </button>
                 ) : null}
                 <button type="button" className="game-btn game-btn-sm" onClick={closeSandbox}>
@@ -1971,7 +1963,7 @@ export function ChessPage() {
                       aria-pressed={!!adviceNow}
                       onClick={askAdvice}
                     >
-                      AI 支招
+                      支招
                     </button>
                   ) : null}
                   {solo && !spectating ? (
@@ -2038,19 +2030,6 @@ export function ChessPage() {
                   ) : (
                     <span className="game-xq-advice-thinking">暂无合适推荐</span>
                   )}
-                </div>
-                <div className="game-xq-advice-levels" role="group" aria-label="支招等级">
-                  <span>档位</span>
-                  {CHESS_LEVELS.map((l) => (
-                    <button
-                      key={l.id}
-                      type="button"
-                      aria-pressed={adviceLevel === l.id}
-                      onClick={() => pickAdviceLevel(l.id)}
-                    >
-                      {l.name}
-                    </button>
-                  ))}
                 </div>
               </div>
             ) : null}
@@ -2485,7 +2464,7 @@ function ChessAdviceSetup({
   return (
     <>
       <p className="game-xq-opening-hint" id="xq-advice">
-        局内 AI 支招（开局后不可更改）
+        局内支招（开局后不可更改）
       </p>
       <div className="game-xq-side-list" role="group" aria-labelledby="xq-advice">
         <button
@@ -2504,7 +2483,7 @@ function ChessAdviceSetup({
           onClick={() => onAdvice(true)}
         >
           <span>允许支招</span>
-          <small>对局中可请 AI 支招</small>
+          <small>对局中可请求支招</small>
         </button>
       </div>
     </>

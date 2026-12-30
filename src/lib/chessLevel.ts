@@ -27,7 +27,7 @@ export const CHESS_LEVELS: readonly ChessLevel[] = [
   { id: 'hell', name: '绝望', hint: '难以招架', depth: 18, movetime: 1000, multipv: 1, slack: 0 },
 ]
 
-const DEFAULTS: Record<ChessLevelScope, ChessLevelId> = { bot: 'normal', advice: 'hard' }
+const DEFAULTS: Record<ChessLevelScope, ChessLevelId> = { bot: 'normal', advice: 'hell' }
 const memory: Partial<Record<ChessLevelScope, ChessLevelId>> = {}
 const key = (scope: ChessLevelScope) => `between-us:chess-${scope}-level`
 
